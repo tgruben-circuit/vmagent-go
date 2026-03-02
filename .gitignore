@@ -1,0 +1,18 @@
+# Binaries
+vmagent-scheduler
+vmagent-worker
+*.exe
+
+# Test artifacts
+*.test
+coverage.out
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
