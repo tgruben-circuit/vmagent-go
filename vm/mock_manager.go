@@ -314,6 +314,19 @@ func (m *MockVMManager) DestroyVM(vmID string) error {
 	return nil
 }
 
+// RegisterSnapshot registers an externally-created snapshot so that
+// RestoreFromSnapshot can find it.
+func (m *MockVMManager) RegisterSnapshot(snap *Snapshot) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.snapshots[snap.SnapshotID] = snap
+}
+
+// GetSnapshotDir returns the base directory for snapshots.
+func (m *MockVMManager) GetSnapshotDir() string {
+	return m.snapshotDir
+}
+
 // ── Status ───────────────────────────────────────────────────
 
 // ListVMs returns summary info for all tracked VMs.

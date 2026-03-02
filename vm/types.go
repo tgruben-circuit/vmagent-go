@@ -49,6 +49,8 @@ type VMManager interface {
 	DestroyVM(vmID string) error
 	ListVMs() ([]map[string]any, error)
 	ListSnapshots() ([]map[string]any, error)
+	RegisterSnapshot(snap *Snapshot)
+	GetSnapshotDir() string
 }
 
 // NewVMManager creates a VMManager of the given mode ("mock" or "firecracker").

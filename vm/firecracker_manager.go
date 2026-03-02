@@ -728,6 +728,19 @@ func (m *FirecrackerVMManager) ListVMs() ([]map[string]any, error) {
 	return result, nil
 }
 
+// RegisterSnapshot registers an externally-created snapshot so that
+// RestoreFromSnapshot can find it.
+func (m *FirecrackerVMManager) RegisterSnapshot(snap *Snapshot) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.snapshots[snap.SnapshotID] = snap
+}
+
+// GetSnapshotDir returns the base directory for snapshots.
+func (m *FirecrackerVMManager) GetSnapshotDir() string {
+	return m.snapshotDir
+}
+
 // ListSnapshots returns summary info for all tracked snapshots.
 func (m *FirecrackerVMManager) ListSnapshots() ([]map[string]any, error) {
 	m.mu.Lock()
