@@ -57,8 +57,7 @@ func NewVMManager(mode string, baseDir, snapshotDir string, config *FirecrackerC
 	case "mock":
 		return NewMockVMManager(baseDir, snapshotDir), nil
 	case "firecracker":
-		// TODO: implement FirecrackerVMManager
-		return nil, fmt.Errorf("firecracker mode not yet implemented")
+		return NewFirecrackerVMManager(baseDir, snapshotDir, config)
 	default:
 		return nil, fmt.Errorf("unknown VM manager mode: %s", mode)
 	}
