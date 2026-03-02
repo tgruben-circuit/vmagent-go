@@ -25,17 +25,6 @@ func WithUnixSocket(path string) ControlOption {
 	return func(s *ControlServer) { s.socketPath = path }
 }
 
-// ── Stub types for memory compaction (not yet implemented) ─
-
-// MemoryCompactor handles memory compaction. Stub for now.
-type MemoryCompactor struct{}
-
-// CompactionScheduler decides when to compact. Stub for now.
-type CompactionScheduler struct{}
-
-// ShouldCompact returns whether compaction is advisable.
-func (cs *CompactionScheduler) ShouldCompact() bool { return false }
-
 // ── ControlServer ──────────────────────────────────────────
 
 // ControlServer wraps an AgentRuntime and exposes it as an HTTP API.
@@ -54,8 +43,8 @@ type ControlServer struct {
 func NewControlServer(runtime *AgentRuntime, opts ...ControlOption) *ControlServer {
 	s := &ControlServer{
 		runtime:   runtime,
-		compactor: &MemoryCompactor{},
-		scheduler: &CompactionScheduler{},
+		compactor: NewMemoryCompactor(runtime.state, nil),
+		scheduler: NewCompactionScheduler(NewMemoryCompactor(runtime.state, nil), runtime.state),
 		mux:       http.NewServeMux(),
 		addr:      ":8080",
 	}
@@ -301,7 +290,7 @@ func (s *ControlServer) handleDBInfo(w http.ResponseWriter, r *http.Request) {
 
 	shouldCompact := false
 	if s.scheduler != nil {
-		shouldCompact = s.scheduler.ShouldCompact()
+		shouldCompact, _ = s.scheduler.ShouldCompact()
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
