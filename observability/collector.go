@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 // histogramBuckets defines the upper bounds for histogram bucketing.
@@ -93,11 +94,14 @@ func (h *histogram) snapshot() map[string]any {
 }
 
 // MetricsCollector provides thread-safe counters, gauges, and histograms.
+// Every counter delta and gauge value is automatically recorded into an
+// internal TimeSeriesBuffer for historical queries.
 type MetricsCollector struct {
 	mu         sync.RWMutex
 	counters   map[string]*counter
 	gauges     map[string]*gauge
 	histograms map[string]*histogram
+	timeSeries *TimeSeriesBuffer
 }
 
 // NewMetricsCollector returns a ready-to-use MetricsCollector.
@@ -106,6 +110,7 @@ func NewMetricsCollector() *MetricsCollector {
 		counters:   make(map[string]*counter),
 		gauges:     make(map[string]*gauge),
 		histograms: make(map[string]*histogram),
+		timeSeries: NewTimeSeriesBuffer(),
 	}
 }
 
@@ -124,6 +129,7 @@ func (mc *MetricsCollector) AddCounter(name string, value float64, labels map[st
 	mc.mu.RUnlock()
 	if ok {
 		c.add(value)
+		mc.timeSeries.Record(key, value, time.Now())
 		return
 	}
 
@@ -136,6 +142,7 @@ func (mc *MetricsCollector) AddCounter(name string, value float64, labels map[st
 	}
 	mc.mu.Unlock()
 	c.add(value)
+	mc.timeSeries.Record(key, value, time.Now())
 }
 
 // SetGauge sets the named gauge to the given value.
@@ -147,6 +154,7 @@ func (mc *MetricsCollector) SetGauge(name string, value float64, labels map[stri
 	mc.mu.RUnlock()
 	if ok {
 		g.set(value)
+		mc.timeSeries.Record(key, value, time.Now())
 		return
 	}
 
@@ -158,6 +166,7 @@ func (mc *MetricsCollector) SetGauge(name string, value float64, labels map[stri
 	}
 	mc.mu.Unlock()
 	g.set(value)
+	mc.timeSeries.Record(key, value, time.Now())
 }
 
 // RecordHistogram records an observation into the named histogram.
@@ -199,6 +208,18 @@ func (mc *MetricsCollector) Snapshot() map[string]any {
 		out[k] = h.snapshot()
 	}
 	return out
+}
+
+// QueryTimeSeries delegates to the internal TimeSeriesBuffer's QueryBucketed
+// method, returning aggregated time-series samples for the given metric key.
+func (mc *MetricsCollector) QueryTimeSeries(metric string, window time.Duration, bucketSize time.Duration) []TimeSeriesSample {
+	return mc.timeSeries.QueryBucketed(metric, window, bucketSize)
+}
+
+// TimeSeriesMetrics returns the names of all metrics that have recorded
+// time-series samples.
+func (mc *MetricsCollector) TimeSeriesMetrics() []string {
+	return mc.timeSeries.Metrics()
 }
 
 // metricKey builds the canonical key for a metric: name{sorted labels}.

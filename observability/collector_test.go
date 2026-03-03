@@ -4,6 +4,7 @@ import (
 	"math"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestCounterIncrement(t *testing.T) {
@@ -186,5 +187,75 @@ func TestConcurrentAccess(t *testing.T) {
 	h := snap["concurrent_hist"].(map[string]any)
 	if h["count"] != uint64(goroutines*iterations) {
 		t.Fatalf("expected histogram count=%v, got %v", goroutines*iterations, h["count"])
+	}
+}
+
+func TestCollectorTimeSeries(t *testing.T) {
+	mc := NewMetricsCollector()
+
+	// Increment a counter several times.
+	mc.IncCounter("ts_requests", nil)
+	mc.IncCounter("ts_requests", nil)
+	mc.AddCounter("ts_requests", 3, nil)
+
+	// Query the time-series for the counter — should have recorded deltas.
+	// Use a tiny bucket size so each sample gets its own bucket.
+	samples := mc.QueryTimeSeries("ts_requests", 1*time.Hour, 1*time.Nanosecond)
+	if len(samples) == 0 {
+		t.Fatal("expected time-series data for counter, got none")
+	}
+	// Sum of recorded deltas should be 1+1+3 = 5.
+	var sum float64
+	for _, s := range samples {
+		sum += s.Value
+	}
+	if sum != 5.0 {
+		t.Fatalf("expected time-series delta sum=5, got %v", sum)
+	}
+
+	// Set a gauge and verify it records to time-series.
+	mc.SetGauge("ts_cpu", 0.75, nil)
+	mc.SetGauge("ts_cpu", 0.50, nil)
+
+	samples = mc.QueryTimeSeries("ts_cpu", 1*time.Hour, 1*time.Hour)
+	if len(samples) == 0 {
+		t.Fatal("expected time-series data for gauge, got none")
+	}
+
+	// Verify TimeSeriesMetrics lists the recorded metrics.
+	metrics := mc.TimeSeriesMetrics()
+	if len(metrics) < 2 {
+		t.Fatalf("expected at least 2 time-series metrics, got %d", len(metrics))
+	}
+
+	found := map[string]bool{}
+	for _, m := range metrics {
+		found[m] = true
+	}
+	if !found["ts_requests"] {
+		t.Error("expected ts_requests in time-series metrics")
+	}
+	if !found["ts_cpu"] {
+		t.Error("expected ts_cpu in time-series metrics")
+	}
+}
+
+func TestCollectorTimeSeriesWithLabels(t *testing.T) {
+	mc := NewMetricsCollector()
+
+	mc.IncCounter("http_req", map[string]string{"method": "GET"})
+	mc.IncCounter("http_req", map[string]string{"method": "POST"})
+
+	// Each label combination should be a separate time-series key.
+	getKey := `http_req{method="GET"}`
+	postKey := `http_req{method="POST"}`
+
+	getSamples := mc.QueryTimeSeries(getKey, 1*time.Hour, 1*time.Hour)
+	if len(getSamples) == 0 {
+		t.Fatal("expected time-series data for GET counter")
+	}
+	postSamples := mc.QueryTimeSeries(postKey, 1*time.Hour, 1*time.Hour)
+	if len(postSamples) == 0 {
+		t.Fatal("expected time-series data for POST counter")
 	}
 }
