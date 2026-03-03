@@ -1,11 +1,44 @@
-- [~] Task 1: Project Scaffolding (go.mod, package docs, stub mains, deps)
-- [ ] Task 2: Agent State Types & SQLite Manager (agent/state.go)
-- [ ] Task 3: LLM Client Interface + Mock + Anthropic (agent/llm.go)
-- [ ] Task 4: Agent Runtime (agent/runtime.go)
-- [ ] Task 5: HTTP Control Server (agent/control.go)
-- [ ] Task 6: Memory Compaction (agent/memory.go)
-- [ ] Task 7: VM Types & Interfaces (vm/types.go, vm/config.go)
-- [ ] Task 8: Mock VM Manager (vm/mock_manager.go)
-- [ ] Task 9: Firecracker Client (vm/firecracker_client.go)
-- [ ] Task 10: Snapshot Store Local + S3 (vm/snapshot_store.go)
-- [ ] Task 11: Firecracker VM Manager (vm/firecracker_manager.go)
+- [x] Task 1: Project Scaffolding (go.mod, package docs, stub mains, deps)
+- [x] Task 2: Agent State Types & SQLite Manager (agent/state.go)
+- [x] Task 3: LLM Client Interface + Mock + Anthropic (agent/llm.go)
+- [x] Task 4: Agent Runtime (agent/runtime.go)
+- [x] Task 5: HTTP Control Server (agent/control.go)
+- [x] Task 6: Memory Compaction (agent/memory.go)
+- [x] Task 7: VM Types & Interfaces (vm/types.go, vm/config.go)
+- [x] Task 8: Mock VM Manager (vm/mock_manager.go)
+- [x] Task 9: Firecracker Client (vm/firecracker_client.go)
+- [x] Task 10: Snapshot Store Local + S3 (vm/snapshot_store.go)
+- [x] Task 11: Firecracker VM Manager (vm/firecracker_manager.go)
+- [x] Task 12: Scheduler Config (scheduler/config.go)
+- [x] Task 13: NATS Client (scheduler/nats_client.go)
+- [x] Task 14: Agent Registry (scheduler/registry.go)
+- [x] Task 15: Host Manager (scheduler/host_manager.go)
+- [x] Task 16: Node Client + Task Router (scheduler/node_client.go, scheduler/task_router.go)
+- [x] Task 17: Migration Controller (scheduler/migration.go)
+- [x] Task 18: Node Worker (scheduler/node_worker.go)
+- [x] Task 19: Scheduler Service (scheduler/service.go)
+- [x] Task 20: CLI entry points (cmd/vmagent-scheduler, cmd/vmagent-worker)
+- [ ] Task 1: MetricsCollector Core (observability/collector.go)
+- [ ] Task 2: Time-Series Ring Buffer (observability/timeseries.go)
+- [ ] Task 3: Wire time-series into collector
+- [ ] Task 4: Prometheus Exposition
+- [ ] Task 5: Event Log (Tasks + Migrations)
+- [ ] Task 6: HTTP API Server
+- [ ] Task 7: Wire Observability into Scheduler
+- [ ] Task 8: Wire Observability into Node Worker
+- [ ] Task 9: React Dashboard Scaffold
+- [ ] Task 10: Dashboard — Cluster Overview Page
+- [ ] Task 11: Dashboard — Hosts Page
+- [ ] Task 12: Dashboard — Agents Page
+- [ ] Task 13: Dashboard — Tasks Page
+- [ ] Task 14: Dashboard — Migrations Page
+- [ ] Task 15: Embed Dashboard in Go Binary
+- [ ] Task 16: Integration Test + README Update
+- [ ] Step 1: Add APIListenAddr to SchedulerConfig
+- [ ] Step 2: Create observability adapters + tests
+- [ ] Step 3: Modify scheduler/service.go
+- [ ] Step 4: Modify scheduler/task_router.go
+- [ ] Step 5: Modify scheduler/migration.go
+- [ ] Step 6: Modify cmd/vmagent-scheduler/main.go
+- [ ] Step 7: Run tests
+- [ ] Step 8: Commit
