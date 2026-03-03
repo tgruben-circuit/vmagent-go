@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"sync"
 	"time"
 
+	"github.com/tgruben/vmagent-go/observability"
 	"github.com/tgruben/vmagent-go/vm"
 )
 
@@ -69,6 +71,9 @@ type SchedulerService struct {
 	router       *TaskRouter
 	migration    *MigrationController
 	nodes        NodeOperator
+	metrics      *observability.MetricsCollector
+	events       *observability.EventLog
+	apiServer    *http.Server
 	healthCancel context.CancelFunc
 	mu           sync.Mutex
 }
@@ -132,7 +137,32 @@ func (s *SchedulerService) Start(ctx context.Context) error {
 	s.router = NewTaskRouter(&s.config, s.nats, s.registry, s.hosts, s.nodes)
 	s.migration = NewMigrationController(&s.config, s.nats, s.registry, s.hosts, s.nodes)
 
-	// 5. Start router and migration.
+	// 5. Wire up observability.
+	s.metrics = observability.NewMetricsCollector()
+	s.events = observability.NewEventLog(100)
+	promExporter := observability.NewPrometheusExporter(s.metrics)
+	apiSrv := observability.NewAPIServer(s.metrics, s.events, NewRegistryAdapter(s.registry), NewHostAdapter(s.hosts))
+
+	mux := http.NewServeMux()
+	mux.Handle("/api/v1/", apiSrv.Handler())
+	mux.Handle("/metrics", promExporter.Handler())
+
+	s.apiServer = &http.Server{
+		Addr:    s.config.APIListenAddr,
+		Handler: mux,
+	}
+	go func() {
+		slog.Info("HTTP API server starting", "addr", s.config.APIListenAddr)
+		if err := s.apiServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			slog.Error("HTTP API server error", "error", err)
+		}
+	}()
+
+	// Pass observability to router and migration controller.
+	s.router.SetObservability(s.metrics, s.events)
+	s.migration.SetObservability(s.metrics, s.events)
+
+	// 6. Start router and migration.
 	if err := s.router.Start(ctx); err != nil {
 		return fmt.Errorf("start task router: %w", err)
 	}
@@ -165,6 +195,13 @@ func (s *SchedulerService) Stop(ctx context.Context) error {
 	if s.healthCancel != nil {
 		s.healthCancel()
 		s.healthCancel = nil
+	}
+
+	if s.apiServer != nil {
+		if err := s.apiServer.Shutdown(ctx); err != nil {
+			slog.Warn("HTTP API server shutdown", "error", err)
+		}
+		s.apiServer = nil
 	}
 
 	if s.router != nil {

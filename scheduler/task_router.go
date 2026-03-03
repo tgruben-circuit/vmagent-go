@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/nats-io/nats.go"
+	"github.com/tgruben/vmagent-go/observability"
 )
 
 // TaskRouter routes incoming tasks to the correct agent VM.
@@ -26,8 +27,16 @@ type TaskRouter struct {
 	registry *AgentRegistry
 	hosts    *HostManager
 	nodes    NodeOperator
+	metrics  *observability.MetricsCollector
+	events   *observability.EventLog
 	client   *http.Client
 	sub      *nats.Subscription // task.submit subscription
+}
+
+// SetObservability wires the metrics collector and event log into the router.
+func (r *TaskRouter) SetObservability(mc *observability.MetricsCollector, el *observability.EventLog) {
+	r.metrics = mc
+	r.events = el
 }
 
 // NewTaskRouter creates a TaskRouter with the given dependencies.
@@ -108,6 +117,11 @@ func (r *TaskRouter) onTaskSubmit(msg *nats.Msg) {
 
 // RouteTask is the core routing logic.
 func (r *TaskRouter) RouteTask(ctx context.Context, payload map[string]any) (map[string]any, error) {
+	start := time.Now()
+	if r.metrics != nil {
+		r.metrics.IncCounter("tasks_submitted", nil)
+	}
+
 	customerID, _ := payload["customer_id"].(string)
 	agentID, _ := payload["agent_id"].(string)
 	message, _ := payload["message"].(string)
@@ -197,8 +211,29 @@ func (r *TaskRouter) RouteTask(ctx context.Context, payload map[string]any) (map
 	}
 	result, err := r.forwardToAgent(ctx, record.ControlURL, taskBody)
 	if err != nil {
+		if r.metrics != nil {
+			r.metrics.IncCounter("tasks_failed", nil)
+		}
 		return nil, fmt.Errorf("forward to agent: %w", err)
 	}
+
+	durationMs := float64(time.Since(start).Milliseconds())
+	if r.metrics != nil {
+		r.metrics.IncCounter("tasks_completed", nil)
+		r.metrics.RecordHistogram("task_duration_ms", durationMs, nil)
+	}
+	if r.events != nil {
+		r.events.Add(observability.Event{
+			Type:    "task",
+			AgentID: record.AgentID,
+			Details: map[string]any{
+				"customer_id": record.CustomerID,
+				"duration_ms": durationMs,
+				"task_type":   taskType,
+			},
+		})
+	}
+
 	result["agent_id"] = record.AgentID
 	result["customer_id"] = record.CustomerID
 	return result, nil
@@ -249,6 +284,10 @@ func (r *TaskRouter) createAgent(ctx context.Context, customerID, agentType stri
 	})
 	if err != nil {
 		return nil, fmt.Errorf("update agent record: %w", err)
+	}
+
+	if r.metrics != nil {
+		r.metrics.IncCounter("vms_created", nil)
 	}
 
 	return record, nil

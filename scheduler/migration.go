@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/nats-io/nats.go"
+	"github.com/tgruben/vmagent-go/observability"
 )
 
 // MigrationController orchestrates agent migration, suspension, and host draining.
@@ -27,11 +28,19 @@ type MigrationController struct {
 	registry     *AgentRegistry
 	hosts        *HostManager
 	nodes        NodeOperator
+	metrics      *observability.MetricsCollector
+	events       *observability.EventLog
 	commitEvents map[string]chan struct{} // per-agent commit waiters
 	mu           sync.Mutex
 	client       *http.Client
 	eventSub     *nats.Subscription
 	cmdSub       *nats.Subscription
+}
+
+// SetObservability wires the metrics collector and event log into the migration controller.
+func (m *MigrationController) SetObservability(mc *observability.MetricsCollector, el *observability.EventLog) {
+	m.metrics = mc
+	m.events = el
 }
 
 // NewMigrationController creates a new MigrationController.
@@ -92,6 +101,10 @@ func (m *MigrationController) Stop() error {
 //  7. Restore on target host
 //  8. Update registry
 func (m *MigrationController) MigrateAgent(ctx context.Context, agentID string, targetHostID string) error {
+	if m.metrics != nil {
+		m.metrics.IncCounter("migrations_started", nil)
+	}
+
 	// 1. Get record
 	record, err := m.registry.Get(agentID)
 	if err != nil {
@@ -119,6 +132,9 @@ func (m *MigrationController) MigrateAgent(ctx context.Context, agentID string, 
 			_, _ = m.registry.Update(agentID, map[string]any{
 				"status": string(AgentUnhealthy),
 			})
+			if m.metrics != nil {
+				m.metrics.IncCounter("migrations_failed", nil)
+			}
 		}
 	}()
 
@@ -208,6 +224,22 @@ func (m *MigrationController) MigrateAgent(ctx context.Context, agentID string, 
 		})
 	}
 
+	if m.metrics != nil {
+		m.metrics.IncCounter("migrations_completed", nil)
+	}
+	if m.events != nil {
+		m.events.Add(observability.Event{
+			Type:    "migration",
+			AgentID: agentID,
+			HostID:  targetHostID,
+			Details: map[string]any{
+				"from_host":   oldHostID,
+				"to_host":     targetHostID,
+				"snapshot_id": snapshotID,
+			},
+		})
+	}
+
 	slog.Info("migrated agent", "agent_id", agentID, "from", oldHostID, "to", targetHostID)
 	return nil
 }
@@ -293,12 +325,38 @@ func (m *MigrationController) SuspendAgent(ctx context.Context, agentID string) 
 		})
 	}
 
+	if m.metrics != nil {
+		m.metrics.IncCounter("suspensions", nil)
+	}
+	if m.events != nil {
+		m.events.Add(observability.Event{
+			Type:    "suspension",
+			AgentID: agentID,
+			Details: map[string]any{
+				"snapshot_id": snapshotID,
+			},
+		})
+	}
+
 	slog.Info("suspended agent", "agent_id", agentID, "snapshot_id", snapshotID)
 	return nil
 }
 
 // DrainHost migrates all agents off a host.
 func (m *MigrationController) DrainHost(ctx context.Context, hostID string) error {
+	if m.metrics != nil {
+		m.metrics.IncCounter("drains", nil)
+	}
+	if m.events != nil {
+		m.events.Add(observability.Event{
+			Type:   "drain",
+			HostID: hostID,
+			Details: map[string]any{
+				"host_id": hostID,
+			},
+		})
+	}
+
 	_, err := m.hosts.DrainHost(hostID)
 	if err != nil {
 		return fmt.Errorf("drain host: %w", err)

@@ -23,6 +23,7 @@ func main() {
 	idleSuspend := flag.Bool("idle-suspend", defaults.IdleSuspendEnabled, "Enable idle VM suspension")
 	idleTimeout := flag.Float64("idle-timeout", defaults.IdleSuspendTimeoutSeconds, "Idle suspension timeout in seconds")
 	healthInterval := flag.Float64("health-interval", defaults.HealthCheckIntervalSeconds, "Health check interval in seconds")
+	apiAddr := flag.String("api-addr", defaults.APIListenAddr, "HTTP API listen address")
 	flag.Parse()
 
 	// Structured JSON logging.
@@ -40,6 +41,7 @@ func main() {
 	cfg.IdleSuspendEnabled = *idleSuspend
 	cfg.IdleSuspendTimeoutSeconds = *idleTimeout
 	cfg.HealthCheckIntervalSeconds = *healthInterval
+	cfg.APIListenAddr = *apiAddr
 
 	slog.Info("config",
 		"scheduler_id", cfg.SchedulerID,

@@ -66,6 +66,7 @@ type SchedulerConfig struct {
 	HealthCheckIntervalSeconds float64
 	ControlServerTimeout       time.Duration
 	NodeCommandTimeout         time.Duration
+	APIListenAddr              string
 }
 
 // DefaultSchedulerConfig returns a SchedulerConfig with production defaults.
@@ -83,6 +84,7 @@ func DefaultSchedulerConfig() SchedulerConfig {
 		HealthCheckIntervalSeconds: 30.0,
 		ControlServerTimeout:       10 * time.Second,
 		NodeCommandTimeout:         30 * time.Second,
+		APIListenAddr:              ":8080",
 	}
 }
 
