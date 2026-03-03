@@ -20,3 +20,7 @@ Thumbs.db
 # Dashboard
 dashboard/node_modules/
 dashboard/dist/
+observability/dashboard_dist/
+
+# Build output
+bin/

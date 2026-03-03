@@ -2,7 +2,9 @@ package observability
 
 import (
 	"encoding/json"
+	"io/fs"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -72,6 +74,56 @@ func (a *APIServer) Handler() http.Handler {
 	mux.HandleFunc("/api/v1/migrations/recent", a.handleMigrationsRecent)
 	mux.HandleFunc("/api/v1/metrics/timeseries", a.handleTimeseries)
 	return corsMiddleware(mux)
+}
+
+// HandlerWithDashboard returns an http.Handler that serves both the API routes
+// and the embedded dashboard (SPA with fallback to index.html).
+func (a *APIServer) HandlerWithDashboard() http.Handler {
+	mux := http.NewServeMux()
+
+	// API routes
+	mux.HandleFunc("/api/v1/overview", a.handleOverview)
+	mux.HandleFunc("/api/v1/hosts", a.handleHosts)
+	mux.HandleFunc("/api/v1/agents", a.handleAgents)
+	mux.HandleFunc("/api/v1/tasks/recent", a.handleTasksRecent)
+	mux.HandleFunc("/api/v1/migrations/recent", a.handleMigrationsRecent)
+	mux.HandleFunc("/api/v1/metrics/timeseries", a.handleTimeseries)
+
+	// Dashboard static files (SPA fallback)
+	mux.Handle("/", spaHandler())
+
+	return corsMiddleware(mux)
+}
+
+func spaHandler() http.Handler {
+	// Strip "dashboard_dist" prefix from embedded paths
+	sub, err := fs.Sub(DashboardFS, "dashboard_dist")
+	if err != nil {
+		// If dashboard not embedded, serve a placeholder
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(200)
+			w.Write([]byte("Dashboard not built. Run: make build"))
+		})
+	}
+	fileServer := http.FileServer(http.FS(sub))
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Try to serve the file directly
+		path := r.URL.Path
+		if path == "/" {
+			path = "/index.html"
+		}
+		// Check if file exists
+		f, err := sub.Open(strings.TrimPrefix(path, "/"))
+		if err != nil {
+			// SPA fallback: serve index.html for any unknown path
+			r.URL.Path = "/"
+			fileServer.ServeHTTP(w, r)
+			return
+		}
+		f.Close()
+		fileServer.ServeHTTP(w, r)
+	})
 }
 
 // corsMiddleware wraps a handler to add CORS headers on every response and

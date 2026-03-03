@@ -144,8 +144,9 @@ func (s *SchedulerService) Start(ctx context.Context) error {
 	apiSrv := observability.NewAPIServer(s.metrics, s.events, NewRegistryAdapter(s.registry), NewHostAdapter(s.hosts))
 
 	mux := http.NewServeMux()
-	mux.Handle("/api/v1/", apiSrv.Handler())
 	mux.Handle("/metrics", promExporter.Handler())
+	// Use HandlerWithDashboard so the embedded SPA is served alongside API routes.
+	mux.Handle("/", apiSrv.HandlerWithDashboard())
 
 	s.apiServer = &http.Server{
 		Addr:    s.config.APIListenAddr,
