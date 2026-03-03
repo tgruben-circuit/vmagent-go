@@ -279,6 +279,53 @@ go test ./... -v
 
 150 tests covering all three packages. Tests use in-memory KV stores, mock VM managers, and httptest servers — no external dependencies required.
 
+## Observability
+
+### Dashboard
+
+The scheduler serves a built-in web dashboard at the API listen address (default `:8080`).
+
+```bash
+# Build and run with dashboard
+make build
+./bin/vmagent-scheduler -api-addr :8080
+# Open http://localhost:8080
+```
+
+Pages: Cluster Overview, Hosts, Agents, Task Activity, Migration Log.
+
+### Prometheus Metrics
+
+Both scheduler and worker expose `/metrics` in Prometheus text format:
+
+- Scheduler: on the API listen address (default `:8080/metrics`)
+- Worker: on the metrics address (default `:9090/metrics`)
+
+Metrics include: `tasks_submitted`, `tasks_completed`, `tasks_failed`, `task_duration_ms`, `vms_created`, `vms_destroyed`, `snapshots_created`, `snapshots_restored`, `migrations_started`, `migrations_completed`, `migrations_failed`, `suspensions`, `drains`.
+
+### REST API
+
+JSON API at `/api/v1/`:
+
+| Endpoint | Description |
+|----------|-------------|
+| `GET /api/v1/overview` | Cluster summary |
+| `GET /api/v1/hosts` | Host list with resources |
+| `GET /api/v1/agents` | Agent list with status |
+| `GET /api/v1/tasks/recent` | Recent task events |
+| `GET /api/v1/migrations/recent` | Recent migration events |
+| `GET /api/v1/metrics/timeseries` | Time-series data for charts |
+
+### Building the Dashboard
+
+```bash
+make build-dashboard  # Build React app
+make embed-dashboard  # Copy to observability/dashboard_dist/
+make build-go         # Build Go binaries
+# Or all at once:
+make build
+```
+
 ## Design Decisions
 
 **SQLite as the state primitive.** Single file, atomic commits, snapshots via filesystem copy. Queryable, compactable, exportable. The migration boundary is simply "after `Commit()`".
