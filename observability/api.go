@@ -177,15 +177,26 @@ func (a *APIServer) handleOverview(w http.ResponseWriter, r *http.Request) {
 		taskRate += s.Value
 	}
 
+	// Count active hosts.
+	activeHosts := 0
+	for _, h := range hosts {
+		if h.Status == "active" {
+			activeHosts++
+		}
+	}
+
 	writeJSON(w, map[string]any{
-		"host_count":       len(hosts),
-		"agent_count":      len(agents),
+		"hosts_total":      len(hosts),
+		"hosts_active":     activeHosts,
+		"agents_total":     len(agents),
 		"agents_by_status": agentsByStatus,
-		"total_memory_mb":  totalMem,
-		"used_memory_mb":   usedMem,
-		"total_vcpus":      totalVCPUs,
-		"used_vcpus":       usedVCPUs,
-		"task_rate":        taskRate,
+		"resources": map[string]any{
+			"total_memory_mb": totalMem,
+			"used_memory_mb":  usedMem,
+			"total_vcpus":     totalVCPUs,
+			"used_vcpus":      usedVCPUs,
+		},
+		"task_rate_per_min": taskRate,
 	})
 }
 

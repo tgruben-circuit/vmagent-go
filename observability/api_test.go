@@ -131,37 +131,47 @@ func TestAPIOverview(t *testing.T) {
 	}
 
 	// Check host and agent counts.
-	if v, ok := body["host_count"]; !ok {
-		t.Fatal("missing host_count")
+	if v, ok := body["hosts_total"]; !ok {
+		t.Fatal("missing hosts_total")
 	} else if int(v.(float64)) != 2 {
-		t.Fatalf("expected host_count=2, got %v", v)
+		t.Fatalf("expected hosts_total=2, got %v", v)
 	}
 
-	if v, ok := body["agent_count"]; !ok {
-		t.Fatal("missing agent_count")
+	if v, ok := body["hosts_active"]; !ok {
+		t.Fatal("missing hosts_active")
 	} else if int(v.(float64)) != 2 {
-		t.Fatalf("expected agent_count=2, got %v", v)
+		t.Fatalf("expected hosts_active=2, got %v", v)
 	}
 
-	// Verify resource totals are present.
+	if v, ok := body["agents_total"]; !ok {
+		t.Fatal("missing agents_total")
+	} else if int(v.(float64)) != 2 {
+		t.Fatalf("expected agents_total=2, got %v", v)
+	}
+
+	// Verify resource totals are present under "resources".
+	resources, ok := body["resources"].(map[string]any)
+	if !ok {
+		t.Fatal("missing or malformed resources")
+	}
 	for _, key := range []string{"total_memory_mb", "used_memory_mb", "total_vcpus", "used_vcpus"} {
-		if _, ok := body[key]; !ok {
-			t.Errorf("missing key %s", key)
+		if _, ok := resources[key]; !ok {
+			t.Errorf("missing resources.%s", key)
 		}
 	}
 
 	// Check resource totals sum correctly.
-	if int(body["total_memory_mb"].(float64)) != 8192+16384 {
-		t.Errorf("total_memory_mb: expected %d, got %v", 8192+16384, body["total_memory_mb"])
+	if int(resources["total_memory_mb"].(float64)) != 8192+16384 {
+		t.Errorf("total_memory_mb: expected %d, got %v", 8192+16384, resources["total_memory_mb"])
 	}
-	if int(body["used_memory_mb"].(float64)) != 512+1024 {
-		t.Errorf("used_memory_mb: expected %d, got %v", 512+1024, body["used_memory_mb"])
+	if int(resources["used_memory_mb"].(float64)) != 512+1024 {
+		t.Errorf("used_memory_mb: expected %d, got %v", 512+1024, resources["used_memory_mb"])
 	}
-	if int(body["total_vcpus"].(float64)) != 16+32 {
-		t.Errorf("total_vcpus: expected %d, got %v", 16+32, body["total_vcpus"])
+	if int(resources["total_vcpus"].(float64)) != 16+32 {
+		t.Errorf("total_vcpus: expected %d, got %v", 16+32, resources["total_vcpus"])
 	}
-	if int(body["used_vcpus"].(float64)) != 2+4 {
-		t.Errorf("used_vcpus: expected %d, got %v", 2+4, body["used_vcpus"])
+	if int(resources["used_vcpus"].(float64)) != 2+4 {
+		t.Errorf("used_vcpus: expected %d, got %v", 2+4, resources["used_vcpus"])
 	}
 
 	// Agents by status.
@@ -178,8 +188,8 @@ func TestAPIOverview(t *testing.T) {
 	}
 
 	// Task rate should be present.
-	if _, ok := body["task_rate"]; !ok {
-		t.Error("missing task_rate")
+	if _, ok := body["task_rate_per_min"]; !ok {
+		t.Error("missing task_rate_per_min")
 	}
 }
 

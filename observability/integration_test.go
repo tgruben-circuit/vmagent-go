@@ -137,18 +137,25 @@ func TestIntegrationOverview(t *testing.T) {
 		t.Fatalf("decode: %v", err)
 	}
 
-	// host_count
-	if v, ok := body["host_count"]; !ok {
-		t.Error("missing host_count")
+	// hosts_total
+	if v, ok := body["hosts_total"]; !ok {
+		t.Error("missing hosts_total")
 	} else if int(v.(float64)) != 2 {
-		t.Errorf("expected host_count=2, got %v", v)
+		t.Errorf("expected hosts_total=2, got %v", v)
 	}
 
-	// agent_count
-	if v, ok := body["agent_count"]; !ok {
-		t.Error("missing agent_count")
+	// hosts_active
+	if v, ok := body["hosts_active"]; !ok {
+		t.Error("missing hosts_active")
+	} else if int(v.(float64)) != 2 {
+		t.Errorf("expected hosts_active=2, got %v", v)
+	}
+
+	// agents_total
+	if v, ok := body["agents_total"]; !ok {
+		t.Error("missing agents_total")
 	} else if int(v.(float64)) != 3 {
-		t.Errorf("expected agent_count=3, got %v", v)
+		t.Errorf("expected agents_total=3, got %v", v)
 	}
 
 	// agents_by_status
@@ -166,7 +173,11 @@ func TestIntegrationOverview(t *testing.T) {
 		}
 	}
 
-	// Resource totals.
+	// Resource totals (nested under "resources").
+	resources, ok := body["resources"].(map[string]any)
+	if !ok {
+		t.Fatal("missing or malformed resources")
+	}
 	resourceChecks := map[string]int{
 		"total_memory_mb": 16384 + 32768,
 		"used_memory_mb":  768 + 8192,
@@ -174,21 +185,21 @@ func TestIntegrationOverview(t *testing.T) {
 		"used_vcpus":      3 + 16,
 	}
 	for key, want := range resourceChecks {
-		v, ok := body[key]
+		v, ok := resources[key]
 		if !ok {
-			t.Errorf("missing %s", key)
+			t.Errorf("missing resources.%s", key)
 			continue
 		}
 		if int(v.(float64)) != want {
-			t.Errorf("%s: expected %d, got %v", key, want, v)
+			t.Errorf("resources.%s: expected %d, got %v", key, want, v)
 		}
 	}
 
-	// task_rate should be present and > 0 (we incremented 3 times).
-	if tr, ok := body["task_rate"]; !ok {
-		t.Error("missing task_rate")
+	// task_rate_per_min should be present and > 0 (we incremented 3 times).
+	if tr, ok := body["task_rate_per_min"]; !ok {
+		t.Error("missing task_rate_per_min")
 	} else if tr.(float64) <= 0 {
-		t.Errorf("expected task_rate > 0, got %v", tr)
+		t.Errorf("expected task_rate_per_min > 0, got %v", tr)
 	}
 }
 
@@ -480,10 +491,10 @@ func TestIntegrationMetricsChangeValues(t *testing.T) {
 	json.NewDecoder(resp3.Body).Decode(&body2)
 	resp3.Body.Close()
 
-	if rate, ok := body2["task_rate"]; !ok {
-		t.Error("missing task_rate in overview")
+	if rate, ok := body2["task_rate_per_min"]; !ok {
+		t.Error("missing task_rate_per_min in overview")
 	} else if rate.(float64) <= 0 {
-		t.Errorf("expected task_rate > 0, got %v", rate)
+		t.Errorf("expected task_rate_per_min > 0, got %v", rate)
 	}
 
 	// Hit tasks/recent — should have more events.
