@@ -59,7 +59,8 @@ export default function Overview() {
   const totalAgentsForBar = Object.values(agentStatuses).reduce((a, b) => a + b, 0) || 1
 
   // Format timestamp for chart axis
-  const formatTime = (ts: string) => {
+  const formatTime = (ts: unknown) => {
+    if (typeof ts !== 'string') return String(ts ?? '')
     try {
       const d = new Date(ts)
       return `${d.getMinutes().toString().padStart(2, '0')}:${d.getSeconds().toString().padStart(2, '0')}`
