@@ -28,6 +28,7 @@ func main() {
 	memory := flag.Int("memory", defaults.TotalMemoryMB, "Total memory in MB")
 	vcpus := flag.Int("vcpus", defaults.TotalVCPUs, "Total vCPUs")
 	heartbeat := flag.Float64("heartbeat", defaults.HeartbeatIntervalSeconds, "Heartbeat interval in seconds")
+	metricsAddr := flag.String("metrics-addr", defaults.MetricsListenAddr, "Listen address for /metrics endpoint")
 	flag.Parse()
 
 	// Structured JSON logging.
@@ -60,6 +61,7 @@ func main() {
 	cfg.TotalMemoryMB = *memory
 	cfg.TotalVCPUs = *vcpus
 	cfg.HeartbeatIntervalSeconds = *heartbeat
+	cfg.MetricsListenAddr = *metricsAddr
 
 	slog.Info("config",
 		"host_id", cfg.HostID,

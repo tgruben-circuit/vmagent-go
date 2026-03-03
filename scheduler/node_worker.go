@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sync"
@@ -13,6 +14,7 @@ import (
 	"github.com/nats-io/nats.go"
 
 	"github.com/tgruben/vmagent-go/agent"
+	"github.com/tgruben/vmagent-go/observability"
 	"github.com/tgruben/vmagent-go/vm"
 )
 
@@ -38,6 +40,8 @@ type NodeWorker struct {
 	heartbeatCancel context.CancelFunc
 	mu              sync.Mutex
 	cmdSub          *nats.Subscription
+	metrics         *observability.MetricsCollector
+	metricsServer   *http.Server
 }
 
 // NewNodeWorker creates a new NodeWorker with the given configuration.
@@ -98,7 +102,22 @@ func (w *NodeWorker) Start(ctx context.Context) error {
 	}
 	w.cmdSub = sub
 
-	// 7. Start heartbeat loop.
+	// 7. Create metrics collector and start Prometheus exporter.
+	w.metrics = observability.NewMetricsCollector()
+	exporter := observability.NewPrometheusExporter(w.metrics)
+	mux := http.NewServeMux()
+	mux.Handle("/metrics", exporter.Handler())
+	w.metricsServer = &http.Server{
+		Addr:    w.config.MetricsListenAddr,
+		Handler: mux,
+	}
+	go func() {
+		if err := w.metricsServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			slog.Error("metrics server error", "err", err)
+		}
+	}()
+
+	// 8. Start heartbeat loop.
 	hbCtx, hbCancel := context.WithCancel(ctx)
 	w.heartbeatCancel = hbCancel
 	go w.heartbeatLoop(hbCtx)
@@ -123,6 +142,12 @@ func (w *NodeWorker) Stop(ctx context.Context) error {
 
 	for _, id := range vmIDs {
 		_ = w.stopEmbeddedAgent(id)
+	}
+
+	if w.metricsServer != nil {
+		shutdownCtx, shutdownCancel := context.WithTimeout(ctx, 5*time.Second)
+		defer shutdownCancel()
+		_ = w.metricsServer.Shutdown(shutdownCtx)
 	}
 
 	if w.nats != nil {
@@ -211,6 +236,10 @@ func (w *NodeWorker) cmdCreateVM(ctx context.Context, params map[string]any) (ma
 		return nil, fmt.Errorf("start embedded agent: %w", err)
 	}
 
+	if w.metrics != nil {
+		w.metrics.IncCounter("vms_created", nil)
+	}
+
 	slog.Info("created VM", "vm_id", vmInfo.VMID, "agent_type", agentType, "control_url", controlURL)
 	return map[string]any{
 		"success": true,
@@ -239,6 +268,10 @@ func (w *NodeWorker) cmdSnapshot(ctx context.Context, params map[string]any) (ma
 	snapDir := filepath.Join(w.vm.GetSnapshotDir(), snap.SnapshotID)
 	if err := w.snapshotStore.Upload(ctx, agentID, snap.SnapshotID, snapDir); err != nil {
 		return nil, fmt.Errorf("upload snapshot: %w", err)
+	}
+
+	if w.metrics != nil {
+		w.metrics.IncCounter("snapshots_created", nil)
 	}
 
 	slog.Info("snapshot uploaded", "snapshot_id", snap.SnapshotID)
@@ -338,6 +371,10 @@ func (w *NodeWorker) cmdRestore(ctx context.Context, params map[string]any) (map
 		return nil, fmt.Errorf("start embedded agent: %w", err)
 	}
 
+	if w.metrics != nil {
+		w.metrics.IncCounter("snapshots_restored", nil)
+	}
+
 	slog.Info("restored VM", "vm_id", vmInfo.VMID, "snapshot_id", snapshotID, "control_url", controlURL)
 	return map[string]any{
 		"success": true,
@@ -355,6 +392,10 @@ func (w *NodeWorker) cmdDestroy(ctx context.Context, params map[string]any) (map
 	_ = w.stopEmbeddedAgent(vmID)
 	if err := w.vm.DestroyVM(vmID); err != nil {
 		return nil, fmt.Errorf("destroy VM: %w", err)
+	}
+
+	if w.metrics != nil {
+		w.metrics.IncCounter("vms_destroyed", nil)
 	}
 
 	slog.Info("destroyed VM", "vm_id", vmID)

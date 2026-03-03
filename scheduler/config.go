@@ -103,6 +103,7 @@ type NodeWorkerConfig struct {
 	TotalMemoryMB              int
 	TotalVCPUs                 int
 	HeartbeatIntervalSeconds   float64
+	MetricsListenAddr          string
 }
 
 // DefaultNodeWorkerConfig returns a NodeWorkerConfig with production defaults.
@@ -121,5 +122,6 @@ func DefaultNodeWorkerConfig() NodeWorkerConfig {
 		TotalMemoryMB:              4096,
 		TotalVCPUs:                 8,
 		HeartbeatIntervalSeconds:   10.0,
+		MetricsListenAddr:          ":9090",
 	}
 }
