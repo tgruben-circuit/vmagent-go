@@ -139,16 +139,19 @@ func (m *MigrationController) MigrateAgent(ctx context.Context, agentID string, 
 	}()
 
 	// 3. Pause the agent
+	slog.Info("migration: pausing agent", "agent_id", agentID, "control_url", record.ControlURL)
 	if migrationErr = m.pauseAgent(ctx, record); migrationErr != nil {
 		return migrationErr
 	}
+	slog.Info("migration: pause sent, waiting for commit", "agent_id", agentID)
 
 	// 4. Wait for commit
-	if migrationErr = m.waitForCommit(ctx, agentID, 30*time.Second); migrationErr != nil {
+	if migrationErr = m.waitForCommit(ctx, agentID, 60*time.Second); migrationErr != nil {
 		// Python just logs a warning and proceeds — we do the same.
 		slog.Warn("timed out waiting for commit, proceeding", "agent_id", agentID)
 		migrationErr = nil
 	}
+	slog.Info("migration: commit received, snapshotting", "agent_id", agentID)
 
 	// 5. Snapshot on source host
 	snapResult, err := m.nodes.Snapshot(ctx, oldHostID, oldVMID, agentID)
@@ -157,8 +160,10 @@ func (m *MigrationController) MigrateAgent(ctx context.Context, agentID string, 
 		return migrationErr
 	}
 	snapshotID := snapResult.SnapshotID
+	slog.Info("migration: snapshot created", "agent_id", agentID, "snapshot_id", snapshotID)
 
 	// 6. Destroy old VM on source host
+	slog.Info("migration: destroying old VM", "agent_id", agentID, "host", oldHostID, "vm_id", oldVMID)
 	if err := m.nodes.Destroy(ctx, oldHostID, oldVMID); err != nil {
 		migrationErr = fmt.Errorf("destroy: %w", err)
 		return migrationErr
@@ -184,6 +189,7 @@ func (m *MigrationController) MigrateAgent(ctx context.Context, agentID string, 
 	}
 
 	// 8. Restore on target host
+	slog.Info("migration: restoring on target", "agent_id", agentID, "target_host", targetHostID, "snapshot_id", snapshotID)
 	restoreResult, err := m.nodes.Restore(ctx, targetHostID, snapshotID, agentID, record.AgentType, record.CircuitConfig)
 	if err != nil {
 		migrationErr = fmt.Errorf("restore: %w", err)
@@ -465,22 +471,44 @@ func (m *MigrationController) onHealth(agentID string, event map[string]any) {
 func (m *MigrationController) onCommand(msg *nats.Msg) {
 	var cmd map[string]any
 	if err := json.Unmarshal(msg.Data, &cmd); err != nil {
+		slog.Error("unmarshal command", "error", err)
 		return
 	}
 
+	// Accept both "action" and "command" keys for backward compat.
 	action, _ := cmd["action"].(string)
+	if action == "" {
+		action, _ = cmd["command"].(string)
+	}
+
+	slog.Info("received scheduler command", "action", action, "cmd", cmd)
+
+	// Reply immediately so request/reply callers don't time out.
+	respond := func(result map[string]any) {
+		if msg.Reply != "" {
+			data, _ := json.Marshal(result)
+			_ = msg.Respond(data)
+		}
+	}
+
 	switch action {
 	case "migrate":
 		agentID, _ := cmd["agent_id"].(string)
 		targetHostID, _ := cmd["target_host_id"].(string)
-		if agentID != "" {
-			go func() {
-				_ = m.MigrateAgent(context.Background(), agentID, targetHostID)
-			}()
+		if agentID == "" {
+			respond(map[string]any{"error": "agent_id required"})
+			return
 		}
+		respond(map[string]any{"status": "accepted", "action": "migrate", "agent_id": agentID})
+		go func() {
+			if err := m.MigrateAgent(context.Background(), agentID, targetHostID); err != nil {
+				slog.Error("migration failed", "agent_id", agentID, "error", err)
+			}
+		}()
 	case "suspend":
 		agentID, _ := cmd["agent_id"].(string)
 		if agentID != "" {
+			respond(map[string]any{"status": "accepted", "action": "suspend", "agent_id": agentID})
 			go func() {
 				_ = m.SuspendAgent(context.Background(), agentID)
 			}()
@@ -488,10 +516,14 @@ func (m *MigrationController) onCommand(msg *nats.Msg) {
 	case "drain":
 		hostID, _ := cmd["host_id"].(string)
 		if hostID != "" {
+			respond(map[string]any{"status": "accepted", "action": "drain", "host_id": hostID})
 			go func() {
 				_ = m.DrainHost(context.Background(), hostID)
 			}()
 		}
+	default:
+		slog.Warn("unknown scheduler command", "action", action)
+		respond(map[string]any{"error": "unknown command: " + action})
 	}
 }
 

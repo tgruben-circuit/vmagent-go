@@ -84,8 +84,8 @@ func DefaultSchedulerConfig() SchedulerConfig {
 		DefaultMemoryMB:            256,
 		DefaultVCPUs:               1,
 		HealthCheckIntervalSeconds: 30.0,
-		ControlServerTimeout:       10 * time.Second,
-		NodeCommandTimeout:         30 * time.Second,
+		ControlServerTimeout:       120 * time.Second,
+		NodeCommandTimeout:         120 * time.Second,
 		APIListenAddr:              ":8080",
 	}
 }

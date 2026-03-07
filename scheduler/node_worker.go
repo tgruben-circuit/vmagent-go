@@ -449,6 +449,18 @@ func (w *NodeWorker) startEmbeddedAgent(vmID, agentID, customerID string, port i
 		CustomerID:  customerID,
 	}
 
+	// Wire EventPublisher to NATS so the scheduler can observe commit/idle events.
+	if w.nats != nil {
+		cfg.EventPublisher = func(ctx context.Context, event map[string]any) error {
+			subject := w.nats.Config().AgentEventsSubjectFor(agentID)
+			data, err := json.Marshal(event)
+			if err != nil {
+				return err
+			}
+			return w.nats.Conn().Publish(subject, data)
+		}
+	}
+
 	var llmClient agent.LLMClient
 	switch w.config.LLMMode {
 	case "ollama":

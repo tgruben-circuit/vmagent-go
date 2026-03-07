@@ -60,11 +60,11 @@ func TestDefaultSchedulerConfig(t *testing.T) {
 	if c.HealthCheckIntervalSeconds != 30.0 {
 		t.Errorf("HealthCheckIntervalSeconds = %v, want 30", c.HealthCheckIntervalSeconds)
 	}
-	if c.ControlServerTimeout != 10*time.Second {
-		t.Errorf("ControlServerTimeout = %v, want 10s", c.ControlServerTimeout)
+	if c.ControlServerTimeout != 120*time.Second {
+		t.Errorf("ControlServerTimeout = %v, want 120s", c.ControlServerTimeout)
 	}
-	if c.NodeCommandTimeout != 30*time.Second {
-		t.Errorf("NodeCommandTimeout = %v, want 30s", c.NodeCommandTimeout)
+	if c.NodeCommandTimeout != 120*time.Second {
+		t.Errorf("NodeCommandTimeout = %v, want 120s", c.NodeCommandTimeout)
 	}
 	// Embedded NATS config should also have defaults.
 	if c.NATS.URL != "nats://localhost:4222" {

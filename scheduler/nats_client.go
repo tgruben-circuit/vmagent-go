@@ -169,7 +169,8 @@ func (c *NATSClient) SubscribeNodeCommands(hostID string, handler nats.MsgHandle
 // ── Accessors ──────────────────────────────────────────────────────────────
 
 // Conn returns the underlying NATS connection.
-func (c *NATSClient) Conn() *nats.Conn { return c.nc }
+func (c *NATSClient) Conn() *nats.Conn    { return c.nc }
+func (c *NATSClient) Config() NATSConfig { return c.config }
 
 // JS returns the JetStream context.
 func (c *NATSClient) JS() nats.JetStreamContext { return c.js }
