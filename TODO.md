@@ -48,3 +48,9 @@
 - [ ] Demo CLI program (cmd/demo/main.go)
 - [ ] Shell launcher (demo/run.sh)
 - [ ] Integration test — full end-to-end
+- [ ] Guest agent binary (cmd/guest-agent/main.go)
+- [ ] Rootfs build script + init system
+- [ ] Wire FirecrackerVMManager into NodeWorker
+- [ ] Update demo scripts for firecracker mode
+- [ ] End-to-end test on Machine A
+- [ ] Deploy and test on Machine B
