@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sync"
@@ -37,6 +39,7 @@ type NodeWorker struct {
 	nextPort        int
 	freePorts       []int
 	embeddedAgents  map[string]*EmbeddedAgent // vmID → agent
+	fcProxies       map[string]*http.Server   // vmID → reverse proxy server
 	heartbeatCancel context.CancelFunc
 	mu              sync.Mutex
 	cmdSub          *nats.Subscription
@@ -52,6 +55,7 @@ func NewNodeWorker(config NodeWorkerConfig) *NodeWorker {
 		nextPort:       config.AgentPortBase,
 		freePorts:      nil,
 		embeddedAgents: make(map[string]*EmbeddedAgent),
+		fcProxies:      make(map[string]*http.Server),
 	}
 }
 
@@ -300,10 +304,20 @@ func (w *NodeWorker) cmdCreateVM(ctx context.Context, params map[string]any) (ma
 
 	var controlURL string
 	if w.config.VMManagerMode == "firecracker" {
-		// In firecracker mode, the agent runs inside the VM.
-		// The guest is at 172.16.0.2:8080 (configured in init script).
-		controlURL = "http://172.16.0.2:8080"
-		slog.Info("firecracker VM created, agent running inside guest", "vm_id", vmInfo.VMID, "control_url", controlURL)
+		// In firecracker mode, the agent runs inside the VM on the TAP network
+		// (172.16.0.2:8080) which is only reachable from this host.
+		// Start a reverse proxy on a public port so the scheduler can reach it.
+		port := w.allocatePort()
+		controlURL = fmt.Sprintf("http://%s:%d", w.config.HostIP, port)
+		guestURL := "http://172.16.0.2:8080"
+		if err := w.startFCProxy(vmInfo.VMID, port, guestURL); err != nil {
+			slog.Error("failed to start FC proxy", "err", err)
+			// Fall back to direct guest URL (only works on same host)
+			controlURL = guestURL
+		}
+		slog.Info("firecracker VM created, agent running inside guest",
+			"vm_id", vmInfo.VMID, "guest_url", guestURL,
+			"control_url", controlURL)
 	} else {
 		// Mock mode: run agent as embedded goroutine.
 		port := w.allocatePort()
@@ -332,8 +346,9 @@ func (w *NodeWorker) cmdSnapshot(ctx context.Context, params map[string]any) (ma
 	vmID, _ := params["vm_id"].(string)
 	agentID, _ := params["agent_id"].(string)
 
-	// Stop embedded agent before snapshot (ensures clean state.db).
+	// Stop embedded agent / proxy before snapshot (ensures clean state.db).
 	_ = w.stopEmbeddedAgent(vmID)
+	w.stopFCProxy(vmID)
 
 	// Create local snapshot.
 	snap, err := w.vm.CreateSnapshot(vmID)
@@ -443,8 +458,16 @@ func (w *NodeWorker) cmdRestore(ctx context.Context, params map[string]any) (map
 	customerID, _ := metadata["customer_id"].(string)
 
 	if w.config.VMManagerMode == "firecracker" {
-		controlURL = "http://172.16.0.2:8080"
-		slog.Info("firecracker VM restored, agent running inside guest", "vm_id", vmInfo.VMID, "control_url", controlURL)
+		port := w.allocatePort()
+		controlURL = fmt.Sprintf("http://%s:%d", w.config.HostIP, port)
+		guestURL := "http://172.16.0.2:8080"
+		if err := w.startFCProxy(vmInfo.VMID, port, guestURL); err != nil {
+			slog.Error("failed to start FC proxy", "err", err)
+			controlURL = guestURL
+		}
+		slog.Info("firecracker VM restored, agent running inside guest",
+			"vm_id", vmInfo.VMID, "guest_url", guestURL,
+			"control_url", controlURL)
 	} else {
 		port := w.allocatePort()
 		controlURL = fmt.Sprintf("http://%s:%d", w.config.HostIP, port)
@@ -472,6 +495,7 @@ func (w *NodeWorker) cmdDestroy(ctx context.Context, params map[string]any) (map
 	vmID, _ := params["vm_id"].(string)
 
 	_ = w.stopEmbeddedAgent(vmID)
+	w.stopFCProxy(vmID)
 	if err := w.vm.DestroyVM(vmID); err != nil {
 		return nil, fmt.Errorf("destroy VM: %w", err)
 	}
@@ -639,6 +663,54 @@ func (w *NodeWorker) stopEmbeddedAgent(vmID string) error {
 
 	slog.Info("stopped embedded agent", "vm_id", vmID)
 	return nil
+}
+
+// ── FC Reverse Proxy ────────────────────────────────────────
+
+// startFCProxy starts a reverse proxy that forwards from a public port
+// to the guest agent's TAP IP. This makes the guest reachable from the
+// scheduler or other external callers.
+func (w *NodeWorker) startFCProxy(vmID string, port int, guestURL string) error {
+	target, err := url.Parse(guestURL)
+	if err != nil {
+		return fmt.Errorf("parse guest URL: %w", err)
+	}
+
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	srv := &http.Server{
+		Addr:    fmt.Sprintf(":%d", port),
+		Handler: proxy,
+	}
+
+	w.mu.Lock()
+	w.fcProxies[vmID] = srv
+	w.mu.Unlock()
+
+	go func() {
+		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			slog.Error("FC proxy error", "vm_id", vmID, "port", port, "err", err)
+		}
+	}()
+
+	slog.Info("started FC reverse proxy", "vm_id", vmID, "port", port, "target", guestURL)
+	return nil
+}
+
+// stopFCProxy shuts down the reverse proxy for a VM.
+func (w *NodeWorker) stopFCProxy(vmID string) {
+	w.mu.Lock()
+	srv, ok := w.fcProxies[vmID]
+	if ok {
+		delete(w.fcProxies, vmID)
+	}
+	w.mu.Unlock()
+
+	if ok && srv != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(ctx)
+		slog.Info("stopped FC reverse proxy", "vm_id", vmID)
+	}
 }
 
 // ── Port Management ─────────────────────────────────────────
