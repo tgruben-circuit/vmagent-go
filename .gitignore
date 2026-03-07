@@ -24,3 +24,7 @@ observability/dashboard_dist/
 
 # Build output
 bin/
+
+# Firecracker build artifacts
+firecracker/rootfs.ext4
+firecracker/*.ext4

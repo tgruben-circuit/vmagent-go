@@ -345,13 +345,80 @@ sqlite3 /tmp/demo-agent-vms/host-2/*/state.db "SELECT COUNT(*) FROM tasks WHERE 
 
 ---
 
+---
+
+## Firecracker Mode (Real MicroVMs)
+
+Run the same demo with real Firecracker microVMs instead of mock mode.
+The agent runs inside an actual VM with its own kernel, filesystem,
+and network stack.
+
+### Extra Prerequisites
+
+| Dependency | Check |
+|-----------|-------|
+| KVM | `test -w /dev/kvm && echo OK` |
+| Firecracker binary | `~/bin/firecracker --version` |
+| Kernel | `~/bin/vmlinux` |
+| TAP device | `ip link show vmtap0` |
+| IP forwarding | `cat /proc/sys/net/ipv4/ip_forward` |
+
+### One-Time Setup (needs sudo)
+
+```bash
+# Download Firecracker + kernel
+mkdir -p ~/bin
+ARCH=$(uname -m)
+curl -sL "https://github.com/firecracker-microvm/firecracker/releases/download/v1.12.0/firecracker-v1.12.0-${ARCH}.tgz" | tar xz -C /tmp
+cp /tmp/release-v1.12.0-${ARCH}/firecracker-v1.12.0-${ARCH} ~/bin/firecracker
+chmod +x ~/bin/firecracker
+curl -sL "https://s3.amazonaws.com/spec.ccfc.min/img/quickstart_guide/${ARCH}/kernels/vmlinux.bin" -o ~/bin/vmlinux
+
+# Build the rootfs (uses Docker, no sudo)
+./firecracker/build-rootfs.sh
+
+# Network setup (needs sudo)
+sudo setfacl -m u:$(whoami):rw /dev/vhost-vsock
+sudo ip tuntap add dev vmtap0 mode tap user $(whoami)
+sudo ip addr add 172.16.0.1/24 dev vmtap0
+sudo ip link set vmtap0 up
+sudo sysctl -w net.ipv4.ip_forward=1
+sudo iptables -t nat -A POSTROUTING -o $(ip route | grep default | awk '{print $5}') -s 172.16.0.0/24 -j MASQUERADE
+```
+
+### Run
+
+```bash
+./demo/run-firecracker.sh
+```
+
+This starts the scheduler, one Firecracker worker (host-1), and one
+mock worker (host-2) for the migration target. The agent starts inside
+a real microVM on host-1, then migrates to host-2.
+
+### What's Different from Mock Mode
+
+| | Mock | Firecracker |
+|---|------|-------------|
+| Agent process | Goroutine in worker | Separate binary inside VM |
+| Isolation | None | KVM + separate kernel |
+| Network | Localhost | TAP device, 172.16.0.0/24 |
+| Boot time | Instant | ~2 seconds |
+| Snapshot | File copy (state.db) | Full VM snapshot (CPU + RAM + disk) |
+| State drive | SQLite file | ext4 image with SQLite inside |
+
 ## Files
 
 | File | Purpose |
 |------|---------|
-| `demo/run.sh` | Main launcher — builds, starts infra, runs demo |
+| `demo/run.sh` | Main launcher (mock mode) — builds, starts infra, runs demo |
+| `demo/run-firecracker.sh` | Firecracker mode launcher |
 | `demo/run-worker-b.sh` | Standalone script for Machine B |
 | `demo/tickets.json` | 20 realistic SaaS support tickets |
 | `cmd/demo/main.go` | Demo CLI — submits tasks, monitors, triggers migration |
+| `cmd/guest-agent/main.go` | Agent binary that runs inside Firecracker VM |
+| `firecracker/build-rootfs.sh` | Builds Alpine-based ext4 rootfs image |
+| `firecracker/make-state-drive.sh` | Creates empty state drive with config |
+| `firecracker/rootfs.ext4` | Pre-built rootfs (35MB) |
 | `agent/llm_ollama.go` | Ollama LLM client with tool calling |
 | `agent/tool_tickets.go` | classify_ticket tool + ticket data types |
