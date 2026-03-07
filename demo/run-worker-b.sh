@@ -10,6 +10,10 @@ MACHINE_A_IP="192.168.1.70"
 OLLAMA_URL="http://192.168.1.205:11434"
 LLM_MODEL="qwen3.5:35b"
 
+export AWS_ACCESS_KEY_ID="${AWS_ACCESS_KEY_ID:-minioadmin}"
+export AWS_SECRET_ACCESS_KEY="${AWS_SECRET_ACCESS_KEY:-minioadmin}"
+export AWS_REGION="${AWS_REGION:-us-east-1}"
+
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 BINARY="$SCRIPT_DIR/vmagent-worker"
 

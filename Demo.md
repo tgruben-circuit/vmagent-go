@@ -196,6 +196,8 @@ All settings can be overridden via environment variables:
 | `MACHINE_B_IP` | `192.168.1.71` | Machine B IP (empty = single-machine) |
 | `MIGRATE_AFTER` | `8` | Trigger migration after N tickets |
 | `SNAPSHOT_BACKEND` | `local` | `local` for single-machine, auto-set to `s3` for two-machine |
+| `AWS_ACCESS_KEY_ID` | `minioadmin` | MinIO / S3 access key |
+| `AWS_SECRET_ACCESS_KEY` | `minioadmin` | MinIO / S3 secret key |
 
 Examples:
 

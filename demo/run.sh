@@ -103,6 +103,11 @@ else
     exit 1
 fi
 
+# ── S3 credentials for MinIO ──────────────────────────────
+export AWS_ACCESS_KEY_ID="${AWS_ACCESS_KEY_ID:-minioadmin}"
+export AWS_SECRET_ACCESS_KEY="${AWS_SECRET_ACCESS_KEY:-minioadmin}"
+export AWS_REGION="${AWS_REGION:-us-east-1}"
+
 # ── Start Worker 1 (host-1) ───────────────────────────────
 log "Starting worker host-1..."
 WORKER_S3_ARGS=""
