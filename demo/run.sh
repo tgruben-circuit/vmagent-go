@@ -20,8 +20,14 @@ OLLAMA_URL="${OLLAMA_URL:-http://192.168.1.205:11434}"
 LLM_MODEL="${LLM_MODEL:-qwen3.5:35b}"
 MACHINE_B_IP="${MACHINE_B_IP:-192.168.1.71}"  # Set empty for single-machine mode
 MIGRATE_AFTER="${MIGRATE_AFTER:-8}"
-SNAPSHOT_BACKEND="${SNAPSHOT_BACKEND:-local}"
 MACHINE_A_IP="${MACHINE_A_IP:-192.168.1.70}"  # This machine's LAN IP
+
+# Two-machine mode requires S3 for cross-host snapshot transfer.
+if [ -n "${MACHINE_B_IP:-}" ]; then
+    SNAPSHOT_BACKEND="${SNAPSHOT_BACKEND:-s3}"
+else
+    SNAPSHOT_BACKEND="${SNAPSHOT_BACKEND:-local}"
+fi
 
 # ── Colors ────────────────────────────────────────────────
 BOLD="\033[1m"
@@ -142,8 +148,7 @@ fi
 
 # ── Start Worker 2 (host-2) ───────────────────────────────
 if [ -n "$MACHINE_B_IP" ]; then
-    # Two-machine mode needs S3 for snapshot transfer
-    SNAPSHOT_BACKEND="s3"
+    # Ensure MinIO is running for cross-host snapshot transfer.
     if curl -s --connect-timeout 2 http://localhost:9000/minio/health/live >/dev/null 2>&1; then
         ok "MinIO already running on :9000"
     else
