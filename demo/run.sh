@@ -18,9 +18,10 @@ BIN_DIR="$ROOT_DIR/bin"
 NATS_URL="${NATS_URL:-nats://localhost:4222}"
 OLLAMA_URL="${OLLAMA_URL:-http://192.168.1.205:11434}"
 LLM_MODEL="${LLM_MODEL:-qwen3.5:35b}"
-MACHINE_B_IP="${MACHINE_B_IP:-}"  # Set for two-machine demo
+MACHINE_B_IP="${MACHINE_B_IP:-192.168.1.71}"  # Set empty for single-machine mode
 MIGRATE_AFTER="${MIGRATE_AFTER:-8}"
 SNAPSHOT_BACKEND="${SNAPSHOT_BACKEND:-local}"
+MACHINE_A_IP="${MACHINE_A_IP:-192.168.1.70}"  # This machine's LAN IP
 
 # ── Colors ────────────────────────────────────────────────
 BOLD="\033[1m"
@@ -46,8 +47,9 @@ cleanup() {
     log "Cleaning up..."
     # Kill our background processes
     jobs -p 2>/dev/null | xargs -r kill 2>/dev/null || true
-    # Stop NATS container
+    # Stop containers
     docker rm -f demo-nats 2>/dev/null || true
+    docker rm -f demo-minio 2>/dev/null || true
     # Clean temp dirs
     rm -rf /tmp/demo-agent-vms /tmp/demo-agent-snapshots
     ok "Cleaned up"
@@ -55,20 +57,31 @@ cleanup() {
 trap cleanup EXIT
 cleanup 2>/dev/null || true
 
-# ── Start NATS ────────────────────────────────────────────
-log "Starting NATS with JetStream..."
-docker run -d --name demo-nats \
-    -p 4222:4222 \
-    nats:latest -js >/dev/null
+# ── Ensure NATS is running ────────────────────────────────
+if timeout 2 bash -c 'echo | > /dev/tcp/localhost/4222' 2>/dev/null; then
+    ok "NATS already running on :4222"
+else
+    log "Starting NATS with JetStream..."
+    docker run -d --name demo-nats \
+        -p 4222:4222 \
+        nats:latest -js >/dev/null
+    for i in $(seq 1 10); do
+        timeout 1 bash -c 'echo | > /dev/tcp/localhost/4222' 2>/dev/null && break
+        sleep 0.5
+    done
+    ok "NATS running on :4222"
+fi
 
-# Wait for NATS
-for i in $(seq 1 10); do
-    if docker exec demo-nats nats-server --help >/dev/null 2>&1 || nc -z localhost 4222 2>/dev/null; then
-        break
-    fi
-    sleep 0.5
-done
-ok "NATS running on :4222"
+# ── Purge stale NATS state ───────────────────────────────
+if command -v nats >/dev/null 2>&1; then
+    nats stream purge TASKS -f 2>/dev/null || true
+    nats stream purge SCHEDULER_COMMANDS -f 2>/dev/null || true
+    nats kv rm AGENTS -f 2>/dev/null || true
+    nats kv rm HOSTS -f 2>/dev/null || true
+    ok "Purged stale NATS state"
+else
+    warn "nats CLI not found — stale KV state may interfere (install: go install github.com/nats-io/natscli/nats@latest)"
+fi
 
 # ── Start Scheduler ───────────────────────────────────────
 log "Starting scheduler..."
@@ -92,15 +105,21 @@ fi
 
 # ── Start Worker 1 (host-1) ───────────────────────────────
 log "Starting worker host-1..."
+WORKER_S3_ARGS=""
+if [ "$SNAPSHOT_BACKEND" = "s3" ]; then
+    WORKER_S3_ARGS="-s3-endpoint http://$MACHINE_A_IP:9000"
+fi
+
 "$BIN_DIR/vmagent-worker" \
     -nats-url "$NATS_URL" \
     -host-id host-1 \
-    -host-ip 127.0.0.1 \
+    -host-ip "$MACHINE_A_IP" \
     -port-base 9100 \
     -vm-mode mock \
     -vm-base-dir /tmp/demo-agent-vms/host-1 \
     -vm-snapshot-dir /tmp/demo-agent-snapshots \
     -snapshot-backend "$SNAPSHOT_BACKEND" \
+    $WORKER_S3_ARGS \
     -llm-mode ollama \
     -ollama-url "$OLLAMA_URL" \
     -llm-model "$LLM_MODEL" \
@@ -118,13 +137,32 @@ fi
 
 # ── Start Worker 2 (host-2) ───────────────────────────────
 if [ -n "$MACHINE_B_IP" ]; then
-    warn "Two-machine mode: start worker on Machine B manually:"
-    echo "  $BIN_DIR/vmagent-worker \\"
-    echo "    -nats-url nats://<machine-a-ip>:4222 \\"
+    # Two-machine mode needs S3 for snapshot transfer
+    SNAPSHOT_BACKEND="s3"
+    if curl -s --connect-timeout 2 http://localhost:9000/minio/health/live >/dev/null 2>&1; then
+        ok "MinIO already running on :9000"
+    else
+        log "Starting MinIO for snapshot storage..."
+        docker run -d --name demo-minio \
+            -p 9000:9000 \
+            -e MINIO_ROOT_USER=minioadmin \
+            -e MINIO_ROOT_PASSWORD=minioadmin \
+            minio/minio server /data >/dev/null
+        sleep 2
+        ok "MinIO running on :9000"
+    fi
+
+    warn "Two-machine mode: copy binary and run on Machine B:"
+    echo ""
+    echo "  scp $BIN_DIR/vmagent-worker $MACHINE_B_IP:~/"
+    echo "  ssh $MACHINE_B_IP ./vmagent-worker \\"
+    echo "    -nats-url nats://$MACHINE_A_IP:4222 \\"
     echo "    -host-id host-2 \\"
     echo "    -host-ip $MACHINE_B_IP \\"
     echo "    -port-base 9100 \\"
     echo "    -vm-mode mock \\"
+    echo "    -snapshot-backend s3 \\"
+    echo "    -s3-endpoint http://$MACHINE_A_IP:9000 \\"
     echo "    -llm-mode ollama \\"
     echo "    -ollama-url $OLLAMA_URL \\"
     echo "    -llm-model $LLM_MODEL"
