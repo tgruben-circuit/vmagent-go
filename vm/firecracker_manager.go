@@ -418,17 +418,22 @@ func (m *FirecrackerVMManager) CreateSnapshot(vmID string) (*Snapshot, error) {
 	rootfsDst := filepath.Join(snapDir, "rootfs.ext4")
 	_ = copyFileIfExists(rootfsSrc, rootfsDst)
 
-	// 5. Metadata
+	// 5. Metadata — include original drive paths so restore can create symlinks
+	vmDir := filepath.Join(m.baseDir, vmID)
 	now := float64(time.Now().Unix())
 	metadata := map[string]any{
-		"snapshot_id":    snapshotID,
-		"agent_id":       vm.AgentID,
-		"customer_id":    vm.CustomerID,
-		"source_vm_id":   vmID,
-		"source_host_id": vm.HostID,
-		"memory_mb":      vm.MemoryMB,
-		"vcpus":          vm.VCPUs,
-		"created_at":     now,
+		"snapshot_id":       snapshotID,
+		"agent_id":          vm.AgentID,
+		"customer_id":       vm.CustomerID,
+		"source_vm_id":      vmID,
+		"source_host_id":    vm.HostID,
+		"memory_mb":         vm.MemoryMB,
+		"vcpus":             vm.VCPUs,
+		"created_at":        now,
+		"source_rootfs_path": filepath.Join(vmDir, "rootfs.ext4"),
+		"source_state_path":  filepath.Join(vmDir, "state.ext4"),
+		"source_vm_dir":      vmDir,
+		"tap_device_name":    m.config.TapDeviceName,
 	}
 	metaJSON, _ := json.MarshalIndent(metadata, "", "  ")
 	metaPath := filepath.Join(snapDir, "metadata.json")
@@ -517,14 +522,49 @@ func (m *FirecrackerVMManager) RestoreFromSnapshot(snapshotID string, targetHost
 		)
 	}
 
-	// 1. Copy snapshot artifacts
+	// 1. Copy snapshot artifacts into new VM dir
 	for _, artifact := range []string{"vmstate.bin", "memory.bin", "state.ext4", "rootfs.ext4"} {
 		src := filepath.Join(snapDir, artifact)
 		dst := filepath.Join(vmDir, artifact)
 		_ = copyFileIfExists(src, dst)
 	}
 
-	// 2. Inject fresh secrets (never carried in snapshots)
+	// 2. Create symlinks from original drive paths → new locations.
+	//    Firecracker's vmstate.bin records absolute drive paths from the
+	//    original VM. On LoadSnapshot it reopens those exact paths.
+	//    When restoring on a different host (or with a different vmID),
+	//    we symlink the originals to the new copies.
+	var createdSymlinks []string
+	cleanupSymlinks := func() {
+		for _, link := range createdSymlinks {
+			_ = os.Remove(link)
+		}
+	}
+
+	sourceVMDir, _ := snap.Metadata["source_vm_dir"].(string)
+	if sourceVMDir != "" && sourceVMDir != vmDir {
+		// Ensure the original parent dir exists for symlinking.
+		if err := os.MkdirAll(sourceVMDir, 0o755); err != nil {
+			slog.Warn("cannot create source vm dir for symlinks", "dir", sourceVMDir, "err", err)
+		}
+		for _, artifact := range []string{"rootfs.ext4", "state.ext4"} {
+			origPath := filepath.Join(sourceVMDir, artifact)
+			newPath := filepath.Join(vmDir, artifact)
+			// Only create symlink if the original path doesn't already exist.
+			if _, err := os.Lstat(origPath); os.IsNotExist(err) {
+				if err := os.Symlink(newPath, origPath); err != nil {
+					slog.Warn("failed to create drive symlink",
+						"link", origPath, "target", newPath, "err", err)
+				} else {
+					createdSymlinks = append(createdSymlinks, origPath)
+					slog.Info("created drive symlink for snapshot restore",
+						"link", origPath, "target", newPath)
+				}
+			}
+		}
+	}
+
+	// 3. Inject fresh secrets (never carried in snapshots)
 	m.injectSecrets(vmDir, nil)
 
 	// Re-link shared data drive from host config (org-level, not per-agent)
@@ -537,10 +577,24 @@ func (m *FirecrackerVMManager) RestoreFromSnapshot(snapshotID string, targetHost
 		}
 	}
 
-	// 3. Launch new Firecracker process
+	// 4. Set up TAP device for networking.
+	//    The snapshot remembers the TAP device name; it must exist on this host.
+	if m.config.NetworkEnabled {
+		if _, err := m.setupTAPDevice(vmID); err != nil {
+			cleanupSymlinks()
+			_ = os.RemoveAll(vmDir)
+			return nil, fmt.Errorf("setup TAP device for restore: %w", err)
+		}
+	}
+
+	// 5. Launch new Firecracker process
 	socketPath := filepath.Join(vmDir, "firecracker.sock")
 	process, err := m.launchFirecracker(socketPath, vmID)
 	if err != nil {
+		cleanupSymlinks()
+		if m.config.NetworkEnabled {
+			m.cleanupTAPDevice(vmID)
+		}
 		_ = os.RemoveAll(vmDir)
 		return nil, fmt.Errorf("launch firecracker: %w", err)
 	}
@@ -552,23 +606,34 @@ func (m *FirecrackerVMManager) RestoreFromSnapshot(snapshotID string, targetHost
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	if err := client.WaitReady(ctx); err != nil {
+		cleanupSymlinks()
 		_ = process.Process.Kill()
+		if m.config.NetworkEnabled {
+			m.cleanupTAPDevice(vmID)
+		}
 		_ = os.RemoveAll(vmDir)
 		return nil, fmt.Errorf("wait for API ready: %w", err)
 	}
 	m.fcProcesses[vmID] = process
 	m.fcClients[vmID] = client
 
-	// 4. Load snapshot via API
+	// 6. Load snapshot via API
 	vmstatePath := filepath.Join(vmDir, "vmstate.bin")
 	memoryPath := filepath.Join(vmDir, "memory.bin")
 	if err := client.LoadSnapshot(vmstatePath, memoryPath, true); err != nil {
+		cleanupSymlinks()
 		_ = process.Process.Kill()
 		delete(m.fcProcesses, vmID)
 		delete(m.fcClients, vmID)
+		if m.config.NetworkEnabled {
+			m.cleanupTAPDevice(vmID)
+		}
 		_ = os.RemoveAll(vmDir)
 		return nil, fmt.Errorf("load snapshot: %w", err)
 	}
+
+	// Symlinks can be cleaned up after LoadSnapshot — FC has the drives open.
+	cleanupSymlinks()
 
 	// 5. Wait for agent health
 	var vsockCID int
@@ -599,6 +664,9 @@ func (m *FirecrackerVMManager) RestoreFromSnapshot(snapshotID string, targetHost
 		_ = process.Process.Kill()
 		delete(m.fcProcesses, vmID)
 		delete(m.fcClients, vmID)
+		if m.config.NetworkEnabled {
+			m.cleanupTAPDevice(vmID)
+		}
 		_ = os.RemoveAll(vmDir)
 		return nil, fmt.Errorf("agent health check: %w", err)
 	}
