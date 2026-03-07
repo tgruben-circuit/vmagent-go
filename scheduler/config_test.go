@@ -136,3 +136,23 @@ func TestNodeCommandsSubjectFor(t *testing.T) {
 		t.Errorf("NodeCommandsSubjectFor = %q, want %q", got, want)
 	}
 }
+
+func TestDefaultNodeWorkerConfig_JuiceFS(t *testing.T) {
+	c := DefaultNodeWorkerConfig()
+
+	if c.JuiceFSEnabled {
+		t.Error("JuiceFSEnabled should default to false")
+	}
+	if c.JuiceFSMountPoint != "/mnt/juicefs/agents" {
+		t.Errorf("JuiceFSMountPoint = %q", c.JuiceFSMountPoint)
+	}
+	if c.JuiceFSMetaURL != "postgres://juicefs:juicefs@localhost:5432/juicefs?sslmode=disable" {
+		t.Errorf("JuiceFSMetaURL = %q", c.JuiceFSMetaURL)
+	}
+	if c.JuiceFSStorage != "minio" {
+		t.Errorf("JuiceFSStorage = %q", c.JuiceFSStorage)
+	}
+	if c.JuiceFSBucket != "http://localhost:9000/juicefs" {
+		t.Errorf("JuiceFSBucket = %q", c.JuiceFSBucket)
+	}
+}

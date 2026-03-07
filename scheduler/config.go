@@ -3,6 +3,8 @@ package scheduler
 import (
 	"strings"
 	"time"
+
+	"github.com/tgruben/vmagent-go/vm"
 )
 
 // NATSConfig holds NATS connection and topology settings.
@@ -104,6 +106,14 @@ type NodeWorkerConfig struct {
 	TotalVCPUs                 int
 	HeartbeatIntervalSeconds   float64
 	MetricsListenAddr          string
+	JuiceFSEnabled    bool
+	JuiceFSMountPoint string
+	JuiceFSMetaURL    string
+	JuiceFSStorage    string
+	JuiceFSBucket     string
+	JuiceFSAccessKey  string
+	JuiceFSSecretKey  string
+	JuiceFSVolumeName string
 }
 
 // DefaultNodeWorkerConfig returns a NodeWorkerConfig with production defaults.
@@ -123,5 +133,26 @@ func DefaultNodeWorkerConfig() NodeWorkerConfig {
 		TotalVCPUs:                 8,
 		HeartbeatIntervalSeconds:   10.0,
 		MetricsListenAddr:          ":9090",
+		JuiceFSEnabled:    false,
+		JuiceFSMountPoint: "/mnt/juicefs/agents",
+		JuiceFSMetaURL:    "postgres://juicefs:juicefs@localhost:5432/juicefs?sslmode=disable",
+		JuiceFSStorage:    "minio",
+		JuiceFSBucket:     "http://localhost:9000/juicefs",
+		JuiceFSAccessKey:  "minioadmin",
+		JuiceFSSecretKey:  "minioadmin",
+		JuiceFSVolumeName: "agent-volumes",
+	}
+}
+
+// JuiceFSCfg builds a vm.JuiceFSConfig from the worker config.
+func (c NodeWorkerConfig) JuiceFSCfg() vm.JuiceFSConfig {
+	return vm.JuiceFSConfig{
+		MetaURL:    c.JuiceFSMetaURL,
+		Storage:    c.JuiceFSStorage,
+		Bucket:     c.JuiceFSBucket,
+		AccessKey:  c.JuiceFSAccessKey,
+		SecretKey:  c.JuiceFSSecretKey,
+		VolumeName: c.JuiceFSVolumeName,
+		MountPoint: c.JuiceFSMountPoint,
 	}
 }
