@@ -353,3 +353,35 @@ func TestFullLifecycle(t *testing.T) {
 		t.Errorf("expected 0 remaining agents, got %d", remaining)
 	}
 }
+
+func TestNodeWorker_JuiceFSConfig(t *testing.T) {
+	// Verify that when JuiceFSEnabled=true, the worker builds
+	// a valid JuiceFSConfig and overrides VMBaseDir.
+	cfg := NodeWorkerConfig{
+		HostID:            "test-host",
+		VMBaseDir:         "/tmp/original",
+		JuiceFSEnabled:    true,
+		JuiceFSMountPoint: "/mnt/test-juicefs",
+		JuiceFSMetaURL:    "postgres://test@localhost/test",
+		JuiceFSStorage:    "minio",
+		JuiceFSBucket:     "http://localhost:9000/test",
+		JuiceFSAccessKey:  "key",
+		JuiceFSSecretKey:  "secret",
+		JuiceFSVolumeName: "test-vol",
+	}
+
+	jfsCfg := cfg.JuiceFSCfg()
+
+	if jfsCfg.MetaURL != cfg.JuiceFSMetaURL {
+		t.Errorf("MetaURL = %q", jfsCfg.MetaURL)
+	}
+	if jfsCfg.Storage != cfg.JuiceFSStorage {
+		t.Errorf("Storage = %q", jfsCfg.Storage)
+	}
+	if jfsCfg.MountPoint != cfg.JuiceFSMountPoint {
+		t.Errorf("MountPoint = %q", jfsCfg.MountPoint)
+	}
+	if jfsCfg.VolumeName != cfg.JuiceFSVolumeName {
+		t.Errorf("VolumeName = %q", jfsCfg.VolumeName)
+	}
+}

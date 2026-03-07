@@ -42,6 +42,7 @@ type NodeWorker struct {
 	cmdSub          *nats.Subscription
 	metrics         *observability.MetricsCollector
 	metricsServer   *http.Server
+	juicefs         *vm.JuiceFSConfig
 }
 
 // NewNodeWorker creates a new NodeWorker with the given configuration.
@@ -57,6 +58,24 @@ func NewNodeWorker(config NodeWorkerConfig) *NodeWorker {
 // Start connects to NATS, registers the host, subscribes to commands, and
 // starts the heartbeat loop.
 func (w *NodeWorker) Start(ctx context.Context) error {
+	// 0. Mount JuiceFS if enabled.
+	if w.config.JuiceFSEnabled {
+		if err := vm.EnsureReady(); err != nil {
+			return fmt.Errorf("juicefs: %w", err)
+		}
+		jfsCfg := w.config.JuiceFSCfg()
+		if err := jfsCfg.Format(); err != nil {
+			return fmt.Errorf("juicefs format: %w", err)
+		}
+		if err := jfsCfg.Mount(); err != nil {
+			return fmt.Errorf("juicefs mount: %w", err)
+		}
+		w.juicefs = &jfsCfg
+		// Override VM base dir to use JuiceFS mount.
+		w.config.VMBaseDir = jfsCfg.MountPoint
+		slog.Info("JuiceFS enabled", "mountpoint", jfsCfg.MountPoint)
+	}
+
 	// 1. Create VM manager.
 	mgr, err := vm.NewVMManager(w.config.VMManagerMode, w.config.VMBaseDir, w.config.VMSnapshotDir, nil)
 	if err != nil {
@@ -152,6 +171,12 @@ func (w *NodeWorker) Stop(ctx context.Context) error {
 
 	if w.nats != nil {
 		_ = w.nats.Close()
+	}
+
+	if w.juicefs != nil {
+		if err := w.juicefs.Umount(); err != nil {
+			slog.Warn("failed to unmount JuiceFS", "err", err)
+		}
 	}
 
 	slog.Info("NodeWorker stopped", "host_id", w.config.HostID)
