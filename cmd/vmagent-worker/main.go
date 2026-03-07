@@ -29,6 +29,14 @@ func main() {
 	vcpus := flag.Int("vcpus", defaults.TotalVCPUs, "Total vCPUs")
 	heartbeat := flag.Float64("heartbeat", defaults.HeartbeatIntervalSeconds, "Heartbeat interval in seconds")
 	metricsAddr := flag.String("metrics-addr", defaults.MetricsListenAddr, "Listen address for /metrics endpoint")
+	juicefsEnabled := flag.Bool("juicefs", defaults.JuiceFSEnabled, "Enable JuiceFS-backed storage")
+	juicefsMountPoint := flag.String("juicefs-mount", defaults.JuiceFSMountPoint, "JuiceFS mount point")
+	juicefsMetaURL := flag.String("juicefs-meta", defaults.JuiceFSMetaURL, "JuiceFS metadata URL (postgres://...)")
+	juicefsStorage := flag.String("juicefs-storage", defaults.JuiceFSStorage, "JuiceFS storage backend (minio, s3)")
+	juicefsBucket := flag.String("juicefs-bucket", defaults.JuiceFSBucket, "JuiceFS S3 bucket URL")
+	juicefsAccessKey := flag.String("juicefs-access-key", defaults.JuiceFSAccessKey, "JuiceFS S3 access key")
+	juicefsSecretKey := flag.String("juicefs-secret-key", defaults.JuiceFSSecretKey, "JuiceFS S3 secret key")
+	juicefsVolumeName := flag.String("juicefs-volume", defaults.JuiceFSVolumeName, "JuiceFS volume name")
 	flag.Parse()
 
 	// Structured JSON logging.
@@ -62,6 +70,14 @@ func main() {
 	cfg.TotalVCPUs = *vcpus
 	cfg.HeartbeatIntervalSeconds = *heartbeat
 	cfg.MetricsListenAddr = *metricsAddr
+	cfg.JuiceFSEnabled = *juicefsEnabled
+	cfg.JuiceFSMountPoint = *juicefsMountPoint
+	cfg.JuiceFSMetaURL = *juicefsMetaURL
+	cfg.JuiceFSStorage = *juicefsStorage
+	cfg.JuiceFSBucket = *juicefsBucket
+	cfg.JuiceFSAccessKey = *juicefsAccessKey
+	cfg.JuiceFSSecretKey = *juicefsSecretKey
+	cfg.JuiceFSVolumeName = *juicefsVolumeName
 
 	slog.Info("config",
 		"host_id", cfg.HostID,
