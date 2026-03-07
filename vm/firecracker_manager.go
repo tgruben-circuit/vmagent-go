@@ -34,6 +34,10 @@ type FirecrackerVMManager struct {
 	fcClients         map[string]*FirecrackerClient
 	jailedSocketPaths map[string]string
 
+	// GuestConfigFiles are injected into the state drive at VM creation.
+	// Map of filename → content (e.g. "config.env" → "LLM_MODE=ollama\n").
+	GuestConfigFiles map[string]string
+
 	nextCID int
 	mu            sync.Mutex
 }
@@ -891,6 +895,15 @@ func (m *FirecrackerVMManager) prepareStateDrive(vmDir string) (string, error) {
 		return "", fmt.Errorf("mkfs.ext4 state drive: %w (output: %s)", err, string(output))
 	}
 
+	// Inject guest config files if set.
+	if len(m.GuestConfigFiles) > 0 {
+		if err := m.InjectStateDriveConfig(stateDrive, m.GuestConfigFiles); err != nil {
+			slog.Warn("failed to inject guest config into state drive", "err", err)
+		} else {
+			slog.Info("injected guest config into state drive", "files", len(m.GuestConfigFiles))
+		}
+	}
+
 	slog.Debug("created state drive",
 		"size_mb", m.config.StateDriveSizeMB,
 		"path", stateDrive,
@@ -898,8 +911,39 @@ func (m *FirecrackerVMManager) prepareStateDrive(vmDir string) (string, error) {
 	return stateDrive, nil
 }
 
+// InjectStateDriveConfig writes config files into an ext4 state drive image
+// using debugfs (no mount/sudo required).
+func (m *FirecrackerVMManager) InjectStateDriveConfig(stateDrive string, files map[string]string) error {
+	for name, content := range files {
+		tmpFile, err := os.CreateTemp("", "fc-inject-*")
+		if err != nil {
+			return fmt.Errorf("create temp file: %w", err)
+		}
+		if _, err := tmpFile.WriteString(content); err != nil {
+			tmpFile.Close()
+			os.Remove(tmpFile.Name())
+			return fmt.Errorf("write temp file: %w", err)
+		}
+		tmpFile.Close()
+
+		cmd := exec.Command("debugfs", "-w", "-R", fmt.Sprintf("write %s %s", tmpFile.Name(), name), stateDrive)
+		if output, err := cmd.CombinedOutput(); err != nil {
+			os.Remove(tmpFile.Name())
+			return fmt.Errorf("debugfs write %s: %w (output: %s)", name, err, string(output))
+		}
+		os.Remove(tmpFile.Name())
+	}
+	return nil
+}
+
 // setupTAPDevice creates a TAP device for VM networking.
 func (m *FirecrackerVMManager) setupTAPDevice(vmID string) (string, error) {
+	// Use pre-existing TAP device if configured (no sudo needed).
+	if m.config.TapDeviceName != "" {
+		slog.Info("using pre-existing TAP device", "tap", m.config.TapDeviceName, "vm_id", vmID)
+		return m.config.TapDeviceName, nil
+	}
+
 	tapName := m.tapName(vmID)
 
 	cmd := exec.Command("ip", "tuntap", "add", "dev", tapName, "mode", "tap")
@@ -933,6 +977,10 @@ func (m *FirecrackerVMManager) setupTAPDevice(vmID string) (string, error) {
 
 // cleanupTAPDevice removes a TAP device.
 func (m *FirecrackerVMManager) cleanupTAPDevice(vmID string) {
+	// Don't remove pre-existing TAP devices.
+	if m.config.TapDeviceName != "" {
+		return
+	}
 	tapName := m.tapName(vmID)
 	cmd := exec.Command("ip", "tuntap", "del", "dev", tapName, "mode", "tap")
 	if output, err := cmd.CombinedOutput(); err != nil {

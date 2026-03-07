@@ -77,7 +77,51 @@ func (w *NodeWorker) Start(ctx context.Context) error {
 	}
 
 	// 1. Create VM manager.
-	mgr, err := vm.NewVMManager(w.config.VMManagerMode, w.config.VMBaseDir, w.config.VMSnapshotDir, nil)
+	var fcConfig *vm.FirecrackerConfig
+	if w.config.VMManagerMode == "firecracker" {
+		fcConfig = vm.DefaultFirecrackerConfig()
+		if w.config.FirecrackerBin != "" {
+			fcConfig.FirecrackerBin = w.config.FirecrackerBin
+		}
+		if w.config.KernelPath != "" {
+			fcConfig.KernelImagePath = w.config.KernelPath
+		}
+		if w.config.RootfsPath != "" {
+			fcConfig.RootfsPath = w.config.RootfsPath
+		}
+		if w.config.TapDeviceName != "" {
+			fcConfig.TapDeviceName = w.config.TapDeviceName
+		}
+		// For demo: use TCP control mode, disable jailer and vsock.
+		fcConfig.ControlMode = "tcp"
+		fcConfig.JailerBin = ""
+		fcConfig.VsockEnabled = false
+		fcConfig.BootArgs = "console=ttyS0 reboot=k panic=1 pci=off init=/init"
+		slog.Info("firecracker config",
+			"bin", fcConfig.FirecrackerBin,
+			"kernel", fcConfig.KernelImagePath,
+			"rootfs", fcConfig.RootfsPath,
+			"tap", fcConfig.TapDeviceName,
+		)
+	}
+
+	// Set guest config files to inject into state drives.
+	if w.config.VMManagerMode == "firecracker" {
+		configEnv := fmt.Sprintf(
+			"OLLAMA_URL=%q\nMODEL=%q\nLLM_MODE=%q\nLISTEN=\":8080\"\n",
+			w.config.OllamaURL, w.config.LLMModel, w.config.LLMMode,
+		)
+		// Will be applied after manager creation below.
+		defer func() {
+			if fcMgr, ok := w.vm.(*vm.FirecrackerVMManager); ok {
+				fcMgr.GuestConfigFiles = map[string]string{
+					"config.env": configEnv,
+				}
+				slog.Info("set guest config for state drives", "llm_mode", w.config.LLMMode)
+			}
+		}()
+	}
+	mgr, err := vm.NewVMManager(w.config.VMManagerMode, w.config.VMBaseDir, w.config.VMSnapshotDir, fcConfig)
 	if err != nil {
 		return fmt.Errorf("create VM manager: %w", err)
 	}
@@ -254,11 +298,19 @@ func (w *NodeWorker) cmdCreateVM(ctx context.Context, params map[string]any) (ma
 		return nil, fmt.Errorf("create VM: %w", err)
 	}
 
-	port := w.allocatePort()
-	controlURL := fmt.Sprintf("http://%s:%d", w.config.HostIP, port)
-
-	if err := w.startEmbeddedAgent(vmInfo.VMID, agentID, customerID, port, agentType, circuitConfig); err != nil {
-		return nil, fmt.Errorf("start embedded agent: %w", err)
+	var controlURL string
+	if w.config.VMManagerMode == "firecracker" {
+		// In firecracker mode, the agent runs inside the VM.
+		// The guest is at 172.16.0.2:8080 (configured in init script).
+		controlURL = "http://172.16.0.2:8080"
+		slog.Info("firecracker VM created, agent running inside guest", "vm_id", vmInfo.VMID, "control_url", controlURL)
+	} else {
+		// Mock mode: run agent as embedded goroutine.
+		port := w.allocatePort()
+		controlURL = fmt.Sprintf("http://%s:%d", w.config.HostIP, port)
+		if err := w.startEmbeddedAgent(vmInfo.VMID, agentID, customerID, port, agentType, circuitConfig); err != nil {
+			return nil, fmt.Errorf("start embedded agent: %w", err)
+		}
 	}
 
 	if w.metrics != nil {
@@ -387,13 +439,18 @@ func (w *NodeWorker) cmdRestore(ctx context.Context, params map[string]any) (map
 		return nil, fmt.Errorf("restore VM: %w", err)
 	}
 
-	// Start embedded agent.
-	port := w.allocatePort()
-	controlURL := fmt.Sprintf("http://%s:%d", w.config.HostIP, port)
+	var controlURL string
 	customerID, _ := metadata["customer_id"].(string)
 
-	if err := w.startEmbeddedAgent(vmInfo.VMID, agentID, customerID, port, agentType, circuitConfig); err != nil {
-		return nil, fmt.Errorf("start embedded agent: %w", err)
+	if w.config.VMManagerMode == "firecracker" {
+		controlURL = "http://172.16.0.2:8080"
+		slog.Info("firecracker VM restored, agent running inside guest", "vm_id", vmInfo.VMID, "control_url", controlURL)
+	} else {
+		port := w.allocatePort()
+		controlURL = fmt.Sprintf("http://%s:%d", w.config.HostIP, port)
+		if err := w.startEmbeddedAgent(vmInfo.VMID, agentID, customerID, port, agentType, circuitConfig); err != nil {
+			return nil, fmt.Errorf("start embedded agent: %w", err)
+		}
 	}
 
 	if w.metrics != nil {

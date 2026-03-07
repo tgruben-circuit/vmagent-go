@@ -32,6 +32,10 @@ func main() {
 	llmMode := flag.String("llm-mode", defaults.LLMMode, "LLM backend: mock or ollama")
 	ollamaURL := flag.String("ollama-url", defaults.OllamaURL, "Ollama server URL")
 	llmModel := flag.String("llm-model", defaults.LLMModel, "LLM model name")
+	firecrackerBin := flag.String("firecracker-bin", defaults.FirecrackerBin, "Path to firecracker binary")
+	kernelPath := flag.String("kernel", defaults.KernelPath, "Path to vmlinux kernel")
+	rootfsPath := flag.String("rootfs", defaults.RootfsPath, "Path to rootfs.ext4")
+	tapDevice := flag.String("tap-device", defaults.TapDeviceName, "Pre-existing TAP device name")
 	juicefsEnabled := flag.Bool("juicefs", defaults.JuiceFSEnabled, "Enable JuiceFS-backed storage")
 	juicefsMountPoint := flag.String("juicefs-mount", defaults.JuiceFSMountPoint, "JuiceFS mount point")
 	juicefsMetaURL := flag.String("juicefs-meta", defaults.JuiceFSMetaURL, "JuiceFS metadata URL (postgres://...)")
@@ -76,6 +80,10 @@ func main() {
 	cfg.LLMMode = *llmMode
 	cfg.OllamaURL = *ollamaURL
 	cfg.LLMModel = *llmModel
+	cfg.FirecrackerBin = *firecrackerBin
+	cfg.KernelPath = *kernelPath
+	cfg.RootfsPath = *rootfsPath
+	cfg.TapDeviceName = *tapDevice
 	cfg.JuiceFSEnabled = *juicefsEnabled
 	cfg.JuiceFSMountPoint = *juicefsMountPoint
 	cfg.JuiceFSMetaURL = *juicefsMetaURL

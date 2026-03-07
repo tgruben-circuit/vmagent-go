@@ -109,6 +109,11 @@ type NodeWorkerConfig struct {
 	LLMMode   string // "mock" or "ollama"
 	OllamaURL string // Ollama server URL (default http://192.168.1.205:11434)
 	LLMModel  string // model name for Ollama (default qwen3.5:35b)
+	// Firecracker settings (only used when VMManagerMode=firecracker)
+	FirecrackerBin  string // path to firecracker binary
+	KernelPath      string // path to vmlinux kernel
+	RootfsPath      string // path to rootfs.ext4
+	TapDeviceName   string // pre-existing TAP device name (e.g. vmtap0)
 	JuiceFSEnabled    bool
 	JuiceFSMountPoint string
 	JuiceFSMetaURL    string
@@ -139,6 +144,10 @@ func DefaultNodeWorkerConfig() NodeWorkerConfig {
 		LLMMode:           "mock",
 		OllamaURL:         "http://192.168.1.205:11434",
 		LLMModel:          "qwen3.5:35b",
+		FirecrackerBin:    "firecracker",
+		KernelPath:        "",
+		RootfsPath:        "",
+		TapDeviceName:     "vmtap0",
 		JuiceFSEnabled:    false,
 		JuiceFSMountPoint: "/mnt/juicefs/agents",
 		JuiceFSMetaURL:    "postgres://juicefs:juicefs@localhost:5432/juicefs?sslmode=disable",

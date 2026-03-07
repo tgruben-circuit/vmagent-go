@@ -23,6 +23,7 @@ type FirecrackerConfig struct {
 	// Networking
 	NetworkEnabled  bool   `json:"network_enabled"`
 	TapDevicePrefix string `json:"tap_device_prefix"`
+	TapDeviceName   string `json:"tap_device_name,omitempty"` // Use pre-existing TAP (skip create/destroy)
 	BridgeName      string `json:"bridge_name,omitempty"`
 
 	// Vsock
