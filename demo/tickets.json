@@ -1,0 +1,142 @@
+[
+  {
+    "id": "TKT-001",
+    "subject": "Production API returning 502 since 3am",
+    "body": "Our production integration has been getting 502 errors from your /v2/orders endpoint since approximately 3:00 AM EST. This is blocking all order processing for our 50k+ daily transactions. We need immediate escalation.",
+    "customer": "ShopStream Inc.",
+    "submitted_at": "2026-03-06T08:15:00Z"
+  },
+  {
+    "id": "TKT-002",
+    "subject": "SSO login loop after IdP metadata update",
+    "body": "After rotating our SAML certificates on Okta yesterday, all of our users are stuck in an infinite redirect loop when attempting to sign in via SSO. We have 340 employees locked out of the platform right now. This is a P0 for us—please advise immediately.",
+    "customer": "Ridgewell Financial Group",
+    "submitted_at": "2026-03-04T13:42:00Z"
+  },
+  {
+    "id": "TKT-003",
+    "subject": "Webhook deliveries delayed by 20+ minutes",
+    "body": "We're seeing significant latency on webhook deliveries to our ingestion endpoint. Events that used to arrive in under two seconds are now consistently 20-30 minutes late. Our downstream alerting pipeline depends on near-real-time delivery. Can you check if there's a queue backlog on your side?",
+    "customer": "AlertOps.io",
+    "submitted_at": "2026-03-05T17:05:00Z"
+  },
+  {
+    "id": "TKT-004",
+    "subject": "Request to increase API rate limit for Enterprise plan",
+    "body": "We recently migrated our data sync jobs to run hourly instead of nightly and we're now consistently hitting the 1,000 req/min rate limit. We're on the Enterprise plan and expected higher throughput. Could we discuss raising the limit to 5,000 req/min, or is there a bulk endpoint we should be using instead?",
+    "customer": "DataBridge Solutions",
+    "submitted_at": "2026-03-03T10:30:00Z"
+  },
+  {
+    "id": "TKT-005",
+    "subject": "Billing charged twice for March",
+    "body": "Hi, I just noticed two identical charges of $2,400 on our company credit card dated March 1st, both referencing invoice INV-88421. Could you please reverse the duplicate charge? I've attached a screenshot of our bank statement showing both transactions.",
+    "customer": "Mosaic Creative Agency",
+    "submitted_at": "2026-03-02T09:12:00Z"
+  },
+  {
+    "id": "TKT-006",
+    "subject": "CSV export failing for reports over 100k rows",
+    "body": "Every time I try to export our Q1 usage report as CSV, the download starts but then the browser shows a network error after about 45 seconds. Smaller reports work fine. I've tried Chrome and Firefox on two different machines with the same result. Is there a row limit on exports?",
+    "customer": "Pinnacle Logistics",
+    "submitted_at": "2026-03-05T14:20:00Z"
+  },
+  {
+    "id": "TKT-007",
+    "subject": "Feature request: dark mode for dashboard",
+    "body": "Our ops team uses the monitoring dashboard on wall-mounted screens 24/7 in a dimly lit NOC. A dark mode option would reduce eye strain and screen glare significantly. Several other tools we use already offer this. Any plans to add it?",
+    "customer": "NightWatch Security",
+    "submitted_at": "2026-03-01T22:45:00Z"
+  },
+  {
+    "id": "TKT-008",
+    "subject": "Onboarding wizard crashes on team invite step",
+    "body": "I'm trying to set up our account and the onboarding wizard freezes on step 3 when I attempt to invite team members. I've pasted in a list of 15 email addresses. The page becomes unresponsive and I have to reload, losing all my previous progress. Pretty frustrating start honestly.",
+    "customer": "GreenField Startups",
+    "submitted_at": "2026-03-06T11:00:00Z"
+  },
+  {
+    "id": "TKT-009",
+    "subject": "Dashboard charts not loading - blank white space",
+    "body": "Since this morning our analytics dashboard just shows blank white rectangles where the charts should be. The data tables below still load correctly. We checked the browser console and see repeated 'ChunkLoadError' messages. This is affecting all users in our org.",
+    "customer": "TrendLens Analytics",
+    "submitted_at": "2026-03-06T09:33:00Z"
+  },
+  {
+    "id": "TKT-010",
+    "subject": "Need to cancel account and get data export before end of month",
+    "body": "We've decided to move to a different vendor and need to cancel our subscription before the next billing cycle on April 1st. Before that, we need a full data export of all our projects, users, and historical logs. Can you provide this in a machine-readable format? What's the process here?",
+    "customer": "Orbit Media Corp",
+    "submitted_at": "2026-03-04T16:10:00Z"
+  },
+  {
+    "id": "TKT-011",
+    "subject": "Salesforce integration sync dropping custom fields",
+    "body": "We configured the Salesforce integration last week and the standard fields sync fine, but all of our custom fields (prefixed with 'cust_') are silently dropped. No error messages appear in the sync log. We have about 30 custom fields that are critical to our workflow. Is custom field mapping supported?",
+    "customer": "Vantage CRM Consulting",
+    "submitted_at": "2026-03-05T11:48:00Z"
+  },
+  {
+    "id": "TKT-012",
+    "subject": "URGENT: data appearing in wrong tenant",
+    "body": "THIS IS CRITICAL. One of our customers just reported seeing another company's project data inside their workspace. I can confirm the issue—workspace ID ws_8834 is showing records that belong to a completely different account. This is a serious data isolation breach and we need it investigated and resolved NOW.",
+    "customer": "CloudVault Platforms",
+    "submitted_at": "2026-03-06T07:02:00Z"
+  },
+  {
+    "id": "TKT-013",
+    "subject": "How do we set up SCIM provisioning?",
+    "body": "Hi there, our IT team is looking to automate user provisioning via SCIM with our Azure AD. I see it mentioned in the docs but the setup guide links to a 404 page. Could you point us to the correct documentation or walk us through the configuration steps?",
+    "customer": "Meridian Healthcare Systems",
+    "submitted_at": "2026-03-03T08:55:00Z"
+  },
+  {
+    "id": "TKT-014",
+    "subject": "Query performance degraded severely on large datasets",
+    "body": "Our saved reports that used to return in 2-3 seconds are now taking 45-60 seconds consistently. This started around Feb 28th. We haven't changed our queries or data volume significantly. The slow performance makes the platform nearly unusable for our analysts during business hours. Response times are fine at night.",
+    "customer": "Apex Insurance Group",
+    "submitted_at": "2026-03-04T15:25:00Z"
+  },
+  {
+    "id": "TKT-015",
+    "subject": "Feature request: ability to schedule report delivery via email",
+    "body": "It would be incredibly useful if we could schedule reports to be emailed as PDF attachments to stakeholders on a daily or weekly cadence. Right now someone on my team manually exports and sends these every Monday. This would save us about two hours per week.",
+    "customer": "BlueSky Ventures",
+    "submitted_at": "2026-03-02T14:00:00Z"
+  },
+  {
+    "id": "TKT-016",
+    "subject": "API key rotation endpoint returning 403",
+    "body": "I'm trying to programmatically rotate our API keys using the POST /v2/api-keys/rotate endpoint as documented, but I'm consistently getting a 403 Forbidden response. My service account has the 'admin' role. I've attached the full request headers and response body. This is blocking our security compliance automation.",
+    "customer": "IronClad Security",
+    "submitted_at": "2026-03-05T20:18:00Z"
+  },
+  {
+    "id": "TKT-017",
+    "subject": "Confusing pro-rated charges after plan upgrade",
+    "body": "I'm confused about my latest invoice. We upgraded from Team to Business plan mid-cycle on March 3rd, and the invoice shows a credit of -$180 and a charge of $540 plus another line item for $67.74. I expected a straightforward pro-rated difference. Can someone break down these charges for me?",
+    "customer": "Brightpath Education",
+    "submitted_at": "2026-03-06T10:05:00Z"
+  },
+  {
+    "id": "TKT-018",
+    "subject": "Slack integration stopped sending notifications",
+    "body": "Our Slack integration was working perfectly for months but stopped delivering notifications about three days ago. I've checked the integration settings and everything looks connected. Re-authorizing the Slack app didn't help either. Our team relies on these alerts for incident response.",
+    "customer": "PageDuty Ops",
+    "submitted_at": "2026-03-06T06:30:00Z"
+  },
+  {
+    "id": "TKT-019",
+    "subject": "Two-factor authentication codes not arriving via SMS",
+    "body": "Multiple members of our team have reported that SMS-based 2FA codes stopped arriving as of this morning. We're using US phone numbers on AT&T and T-Mobile. Switching to authenticator app works as a workaround but we'd like SMS fixed too since several executives refuse to install additional apps on their phones.",
+    "customer": "Sterling & Associates Law",
+    "submitted_at": "2026-03-06T12:40:00Z"
+  },
+  {
+    "id": "TKT-020",
+    "subject": "Feature request: audit log API endpoint",
+    "body": "For SOC 2 compliance, we need to programmatically pull audit logs into our SIEM. Currently the only option is a manual CSV download from the admin panel which isn't feasible at our scale. An API endpoint for querying audit events with date range filters and pagination would be extremely valuable. Happy to discuss our requirements in detail.",
+    "customer": "ComplianceFirst Technologies",
+    "submitted_at": "2026-03-03T19:15:00Z"
+  }
+]

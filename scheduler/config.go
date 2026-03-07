@@ -106,6 +106,9 @@ type NodeWorkerConfig struct {
 	TotalVCPUs                 int
 	HeartbeatIntervalSeconds   float64
 	MetricsListenAddr          string
+	LLMMode   string // "mock" or "ollama"
+	OllamaURL string // Ollama server URL (default http://192.168.1.205:11434)
+	LLMModel  string // model name for Ollama (default qwen3.5:35b)
 	JuiceFSEnabled    bool
 	JuiceFSMountPoint string
 	JuiceFSMetaURL    string
@@ -133,6 +136,9 @@ func DefaultNodeWorkerConfig() NodeWorkerConfig {
 		TotalVCPUs:                 8,
 		HeartbeatIntervalSeconds:   10.0,
 		MetricsListenAddr:          ":9090",
+		LLMMode:           "mock",
+		OllamaURL:         "http://192.168.1.205:11434",
+		LLMModel:          "qwen3.5:35b",
 		JuiceFSEnabled:    false,
 		JuiceFSMountPoint: "/mnt/juicefs/agents",
 		JuiceFSMetaURL:    "postgres://juicefs:juicefs@localhost:5432/juicefs?sslmode=disable",

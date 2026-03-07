@@ -29,6 +29,9 @@ func main() {
 	vcpus := flag.Int("vcpus", defaults.TotalVCPUs, "Total vCPUs")
 	heartbeat := flag.Float64("heartbeat", defaults.HeartbeatIntervalSeconds, "Heartbeat interval in seconds")
 	metricsAddr := flag.String("metrics-addr", defaults.MetricsListenAddr, "Listen address for /metrics endpoint")
+	llmMode := flag.String("llm-mode", defaults.LLMMode, "LLM backend: mock or ollama")
+	ollamaURL := flag.String("ollama-url", defaults.OllamaURL, "Ollama server URL")
+	llmModel := flag.String("llm-model", defaults.LLMModel, "LLM model name")
 	juicefsEnabled := flag.Bool("juicefs", defaults.JuiceFSEnabled, "Enable JuiceFS-backed storage")
 	juicefsMountPoint := flag.String("juicefs-mount", defaults.JuiceFSMountPoint, "JuiceFS mount point")
 	juicefsMetaURL := flag.String("juicefs-meta", defaults.JuiceFSMetaURL, "JuiceFS metadata URL (postgres://...)")
@@ -70,6 +73,9 @@ func main() {
 	cfg.TotalVCPUs = *vcpus
 	cfg.HeartbeatIntervalSeconds = *heartbeat
 	cfg.MetricsListenAddr = *metricsAddr
+	cfg.LLMMode = *llmMode
+	cfg.OllamaURL = *ollamaURL
+	cfg.LLMModel = *llmModel
 	cfg.JuiceFSEnabled = *juicefsEnabled
 	cfg.JuiceFSMountPoint = *juicefsMountPoint
 	cfg.JuiceFSMetaURL = *juicefsMetaURL
@@ -88,6 +94,9 @@ func main() {
 		"vcpus", cfg.TotalVCPUs,
 		"port_base", cfg.AgentPortBase,
 		"heartbeat_s", cfg.HeartbeatIntervalSeconds,
+		"llm_mode", cfg.LLMMode,
+		"ollama_url", cfg.OllamaURL,
+		"llm_model", cfg.LLMModel,
 	)
 
 	worker := scheduler.NewNodeWorker(cfg)

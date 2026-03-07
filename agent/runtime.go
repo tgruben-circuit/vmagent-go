@@ -753,6 +753,9 @@ func (r *AgentRuntime) GetStatus() map[string]any {
 	if stats, err := r.state.ConversationStats(); err == nil {
 		result["conversation_stats"] = stats
 	}
+	if taskStats, err := r.state.TaskStats(); err == nil {
+		result["task_stats"] = taskStats
+	}
 
 	return result
 }

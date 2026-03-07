@@ -42,3 +42,9 @@
 - [ ] Step 6: Modify cmd/vmagent-scheduler/main.go
 - [ ] Step 7: Run tests
 - [ ] Step 8: Commit
+- [ ] Ollama LLM client (agent/llm_ollama.go + test)
+- [ ] Ticket classification tool + ticket data (agent/tool_tickets.go, demo/tickets.json)
+- [ ] Wire Ollama into NodeWorker + config flags
+- [ ] Demo CLI program (cmd/demo/main.go)
+- [ ] Shell launcher (demo/run.sh)
+- [ ] Integration test — full end-to-end

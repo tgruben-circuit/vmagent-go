@@ -449,11 +449,28 @@ func (w *NodeWorker) startEmbeddedAgent(vmID, agentID, customerID string, port i
 		CustomerID:  customerID,
 	}
 
-	var llmClient agent.LLMClient = &agent.MockLLMClient{}
+	var llmClient agent.LLMClient
+	switch w.config.LLMMode {
+	case "ollama":
+		tools := []agent.OllamaTool{agent.ClassifyTicketOllamaTool()}
+		llmClient = agent.NewOllamaLLMClient(w.config.OllamaURL, tools)
+		slog.Info("using Ollama LLM", "url", w.config.OllamaURL, "model", w.config.LLMModel)
+	default:
+		llmClient = &agent.MockLLMClient{}
+	}
+
+	if w.config.LLMModel != "" {
+		cfg.Model = w.config.LLMModel
+	}
 
 	runtime, err := agent.NewAgentRuntime(cfg, llmClient)
 	if err != nil {
 		return fmt.Errorf("create agent runtime: %w", err)
+	}
+
+	// Register demo tools.
+	if w.config.LLMMode == "ollama" {
+		runtime.RegisterTool(agent.NewClassifyTicketTool())
 	}
 
 	// Initialize state if this is a fresh VM.

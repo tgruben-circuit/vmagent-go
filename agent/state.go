@@ -432,6 +432,27 @@ func (s *AgentState) GetTask(taskID int64) (map[string]interface{}, error) {
 	return results[0], nil
 }
 
+// TaskStats returns a map of task status → count.
+func (s *AgentState) TaskStats() (map[string]int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rows, err := s.db.Query(`SELECT status, COUNT(*) FROM tasks GROUP BY status`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	stats := make(map[string]int)
+	for rows.Next() {
+		var status string
+		var count int
+		if err := rows.Scan(&status, &count); err != nil {
+			return nil, err
+		}
+		stats[status] = count
+	}
+	return stats, rows.Err()
+}
+
 // ── Tool Calls ─────────────────────────────────────────────
 
 // RecordToolCall inserts a tool call record and returns its id.
