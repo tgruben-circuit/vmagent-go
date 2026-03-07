@@ -34,8 +34,7 @@ type FirecrackerVMManager struct {
 	fcClients         map[string]*FirecrackerClient
 	jailedSocketPaths map[string]string
 
-	snapshotStore SnapshotStore
-	nextCID       int
+	nextCID int
 	mu            sync.Mutex
 }
 
@@ -58,19 +57,6 @@ func NewFirecrackerVMManager(baseDir, snapshotDir string, config *FirecrackerCon
 		return nil, fmt.Errorf("create snapshot dir: %w", err)
 	}
 
-	storeCfg := SnapshotStoreConfig{
-		Backend:       config.SnapshotStoreBackend,
-		LocalPath:     snapshotDir,
-		S3Bucket:      config.SnapshotStoreS3Bucket,
-		S3Prefix:      config.SnapshotStoreS3Prefix,
-		S3Region:      config.SnapshotStoreS3Region,
-		S3EndpointURL: config.SnapshotStoreS3EndpointURL,
-	}
-	store, err := NewSnapshotStore(storeCfg)
-	if err != nil {
-		return nil, fmt.Errorf("create snapshot store: %w", err)
-	}
-
 	return &FirecrackerVMManager{
 		baseDir:           baseDir,
 		snapshotDir:       snapshotDir,
@@ -81,7 +67,6 @@ func NewFirecrackerVMManager(baseDir, snapshotDir string, config *FirecrackerCon
 		fcProcesses:       make(map[string]*exec.Cmd),
 		fcClients:         make(map[string]*FirecrackerClient),
 		jailedSocketPaths: make(map[string]string),
-		snapshotStore:     store,
 		nextCID:           config.VsockCIDBase,
 	}, nil
 }
@@ -349,7 +334,9 @@ func (m *FirecrackerVMManager) getControlURLLocked(vmID string) string {
 
 // ── Snapshot ────────────────────────────────────────────────────
 
-// CreateSnapshot snapshots a running Firecracker VM.
+// CreateSnapshot snapshots a running Firecracker VM to a local directory.
+// The caller is responsible for uploading the snapshot to durable storage
+// (e.g. S3) via a SnapshotStore.
 //
 // Steps:
 //  1. Pause VM via API
@@ -357,7 +344,6 @@ func (m *FirecrackerVMManager) getControlURLLocked(vmID string) string {
 //  3. Copy state drive image
 //  4. Copy rootfs
 //  5. Write metadata
-//  6. Upload to snapshot store
 func (m *FirecrackerVMManager) CreateSnapshot(vmID string) (*Snapshot, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -475,12 +461,6 @@ func (m *FirecrackerVMManager) CreateSnapshot(vmID string) (*Snapshot, error) {
 	vm.State = VMPaused
 	vm.SnapshotPath = snapDir
 
-	// 6. Upload to snapshot store for remote persistence
-	ctx := context.Background()
-	if err := m.snapshotStore.Upload(ctx, vm.AgentID, snapshotID, snapDir); err != nil {
-		slog.Warn("failed to upload snapshot to store", "err", err)
-	}
-
 	slog.Info("created snapshot",
 		"snapshot_id", snapshotID,
 		"vm_id", vmID,
@@ -492,14 +472,16 @@ func (m *FirecrackerVMManager) CreateSnapshot(vmID string) (*Snapshot, error) {
 // ── Restore ────────────────────────────────────────────────────
 
 // RestoreFromSnapshot restores a VM from a Firecracker snapshot.
+// The caller is responsible for ensuring snapshot artifacts exist in the
+// local snapshot directory (e.g. by downloading from S3 via a SnapshotStore)
+// before calling this method.
 //
 // Steps:
-//  1. Download from snapshot store if not local
-//  2. Copy snapshot artifacts to new VM directory
-//  3. Launch new Firecracker process
-//  4. Load snapshot via API (with resume_vm=true)
-//  5. Inject fresh secrets
-//  6. Wait for agent health
+//  1. Copy snapshot artifacts to new VM directory
+//  2. Launch new Firecracker process
+//  3. Load snapshot via API (with resume_vm=true)
+//  4. Inject fresh secrets
+//  5. Wait for agent health
 func (m *FirecrackerVMManager) RestoreFromSnapshot(snapshotID string, targetHostID string) (*VMInfo, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -522,16 +504,13 @@ func (m *FirecrackerVMManager) RestoreFromSnapshot(snapshotID string, targetHost
 
 	snapDir := filepath.Join(m.snapshotDir, snapshotID)
 
-	// Download from store if local dir is missing
+	// Verify snapshot directory exists locally (caller must ensure this).
 	if _, err := os.Stat(snapDir); os.IsNotExist(err) {
-		ctx := context.Background()
-		if dlErr := m.snapshotStore.Download(ctx, snap.AgentID, snapshotID, snapDir); dlErr != nil {
-			_ = os.RemoveAll(vmDir)
-			return nil, fmt.Errorf(
-				"snapshot %s not found locally and failed to download from store: %w",
-				snapshotID, dlErr,
-			)
-		}
+		_ = os.RemoveAll(vmDir)
+		return nil, fmt.Errorf(
+			"snapshot %s not found locally at %s; caller must download before restoring",
+			snapshotID, snapDir,
+		)
 	}
 
 	// 1. Copy snapshot artifacts

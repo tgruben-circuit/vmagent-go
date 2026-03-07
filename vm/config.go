@@ -48,13 +48,6 @@ type FirecrackerConfig struct {
 	GuestSecretsMount string `json:"guest_secrets_mount"`
 	SecretsConfigPath string `json:"secrets_config_path,omitempty"`
 
-	// Snapshot store
-	SnapshotStoreBackend      string `json:"snapshot_store_backend"`
-	SnapshotStoreS3Bucket     string `json:"snapshot_store_s3_bucket,omitempty"`
-	SnapshotStoreS3Prefix     string `json:"snapshot_store_s3_prefix"`
-	SnapshotStoreS3Region     string `json:"snapshot_store_s3_region,omitempty"`
-	SnapshotStoreS3EndpointURL string `json:"snapshot_store_s3_endpoint_url,omitempty"`
-
 	// Shared data
 	SharedDataEnabled    bool   `json:"shared_data_enabled"`
 	SharedDataImagePath  string `json:"shared_data_image_path,omitempty"`
@@ -114,13 +107,6 @@ func DefaultFirecrackerConfig() *FirecrackerConfig {
 		// Secrets
 		GuestSecretsMount: "/tmp/secrets",
 		SecretsConfigPath: "",
-
-		// Snapshot store
-		SnapshotStoreBackend:       "local",
-		SnapshotStoreS3Bucket:      "",
-		SnapshotStoreS3Prefix:      "snapshots/",
-		SnapshotStoreS3Region:      "",
-		SnapshotStoreS3EndpointURL: "",
 
 		// Shared data
 		SharedDataEnabled:    false,

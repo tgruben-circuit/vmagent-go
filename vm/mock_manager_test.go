@@ -451,9 +451,6 @@ func TestDefaultFirecrackerConfig(t *testing.T) {
 	if cfg.BootTimeoutSeconds != 30.0 {
 		t.Errorf("BootTimeoutSeconds = %f", cfg.BootTimeoutSeconds)
 	}
-	if cfg.SnapshotStoreBackend != "local" {
-		t.Errorf("SnapshotStoreBackend = %q", cfg.SnapshotStoreBackend)
-	}
 	if cfg.ControlMode != "vsock" {
 		t.Errorf("ControlMode = %q", cfg.ControlMode)
 	}
