@@ -129,14 +129,23 @@ func main() {
 
 		// Trigger migration?
 		if !migrated && completed >= *migrateAfter && agentStatus != "paused" {
-			fmt.Printf("\n\n\033[1;33m⚡ MIGRATING AGENT %s → %s\033[0m\n", agentID, *targetHost)
-			if err := triggerMigration(ctx, nc, agentID, *targetHost); err != nil {
+			// Pick the OTHER host — if target matches current, flip it.
+			migTarget := *targetHost
+			if currentHost == migTarget {
+				if migTarget == "host-2" {
+					migTarget = "host-1"
+				} else {
+					migTarget = "host-2"
+				}
+			}
+			fmt.Printf("\n\n\033[1;33m⚡ MIGRATING AGENT %s: %s → %s\033[0m\n", agentID, currentHost, migTarget)
+			if err := triggerMigration(ctx, nc, agentID, migTarget); err != nil {
 				fmt.Printf("   \033[31m✗ Migration failed: %v\033[0m\n", err)
 			} else {
 				migrated = true
 				fmt.Printf("   \033[32m✓ Migration command sent\033[0m\n")
 				// Wait for migration to complete
-				waitForMigration(customerID, *targetHost)
+				waitForMigration(customerID, migTarget)
 				// Update control URL
 				for retries := 0; retries < 15; retries++ {
 					time.Sleep(2 * time.Second)
@@ -151,7 +160,7 @@ func main() {
 							}
 						}
 					}
-					if currentHost == *targetHost {
+					if currentHost == migTarget {
 						break
 					}
 				}
