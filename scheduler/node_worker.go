@@ -621,10 +621,20 @@ func (w *NodeWorker) heartbeatLoop(ctx context.Context) {
 				continue
 			}
 			rec, err := w.hosts.Get(w.config.HostID)
-			if err != nil || rec == nil {
-				slog.Warn("heartbeat: failed to get host", "err", err)
-				continue
-			}
+				if err != nil || rec == nil {
+					// Host record missing (maybe KV was purged). Re-register.
+					rec, err = w.hosts.RegisterHost(
+						w.config.HostID,
+						w.config.TotalMemoryMB,
+						w.config.TotalVCPUs,
+						nil,
+					)
+					if err != nil {
+						slog.Warn("heartbeat: re-register failed", "err", err)
+						continue
+					}
+					slog.Info("heartbeat: re-registered host", "host_id", w.config.HostID)
+				}
 			rec.LastHeartbeat = float64(time.Now().Unix())
 			data, err := rec.ToJSON()
 			if err != nil {
